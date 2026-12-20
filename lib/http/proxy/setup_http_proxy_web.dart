@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 /// HTTP proxy configuration implementation - Web platform
 ///
@@ -17,6 +18,6 @@ void setupHttpProxy(
 
   if (proxyUrl != null || allowBadCertificate || customClientFactory != null) {
     // Can print warning in development mode
-    print('Warning: HTTP proxy settings are not supported on Web platform');
+    debugPrint('Warning: HTTP proxy settings are not supported on Web platform');
   }
 }

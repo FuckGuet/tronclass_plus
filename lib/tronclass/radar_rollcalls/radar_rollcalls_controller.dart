@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:tronclass/data/changke_client.dart';
 import 'package:tronclass/data/service/tronclass.dart';
@@ -47,7 +48,7 @@ class RadarRollcallsController extends GetxController {
         }
       }
     } catch (e) {
-      print("Error opening location picker: $e");
+      debugPrint("Error opening location picker: $e");
       errorMessage.value = getMappingMessage("failed");
       currentState.value = RadarRollcallState.failure;
     }
@@ -111,7 +112,7 @@ class RadarRollcallsController extends GetxController {
         currentState.value = RadarRollcallState.failure;
       }
     } catch (e) {
-      print("Error during rollcall: $e");
+      debugPrint("Error during rollcall: $e");
       errorMessage.value = getMappingMessage("retry");
       currentState.value = RadarRollcallState.failure;
     } finally {

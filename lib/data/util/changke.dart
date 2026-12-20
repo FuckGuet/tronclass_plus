@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:tronclass/data/org_store.dart';
 
 class _UrlAnalysis {
@@ -131,7 +132,7 @@ class _UrlAnalysis {
 
   // 公开函数：解析 URL 并返回处理后的结果
   static String scanUrlAnalysis(String e) {
-    print("scanUrlAnalysis url: $e");
+    debugPrint("scanUrlAnalysis url: $e");
 
     // 如果 URL 包含 "/j?p=" 且不是以 "http" 开头，拼接基础 URL
     if (e.contains("/j?p=") && !e.startsWith("http")) {

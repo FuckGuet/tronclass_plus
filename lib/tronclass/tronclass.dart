@@ -127,7 +127,10 @@ class TronClassPage extends StatelessWidget {
                               ),
                               icon: SvgPicture.asset(
                                 "assets/images/scan_code.svg",
-                                color: Colors.white,
+                                colorFilter: const ColorFilter.mode(
+                                  Colors.white,
+                                  BlendMode.srcIn,
+                                ),
                               ),
                               label: "扫码",
                               onTap: () async {
@@ -152,7 +155,10 @@ class TronClassPage extends StatelessWidget {
                               ),
                               icon: SvgPicture.asset(
                                 "assets/images/sign.svg",
-                                color: Colors.white,
+                                colorFilter: const ColorFilter.mode(
+                                  Colors.white,
+                                  BlendMode.srcIn,
+                                ),
                               ),
                               label: "签到",
                               onTap: () async {

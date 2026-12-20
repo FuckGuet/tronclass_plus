@@ -6,6 +6,15 @@ import 'package:tronclass/data/model/tron_org.dart';
 import 'package:tronclass/data/org_store.dart';
 import 'package:tronclass/data/service/login.dart';
 
+class TronClassAuthExpiredException implements Exception {
+  const TronClassAuthExpiredException([this.message = '登录已过期，请重新登录']);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 class TronClassService {
   static Future<String> getLoginCode(
       Dio dio, String username, String password, CaptchaHandler captchaHandler) async {
@@ -290,14 +299,17 @@ class TronClassService {
   static Future<Response<Map<String, dynamic>>> signNumber(Dio dio,
       {required String rollcallId,
       required String numberCode,
-      required String deviceId}) async {
+      required String deviceId,
+      CancelToken? cancelToken}) async {
     final url = AppOrg.url("/api/rollcall/$rollcallId/answer_number_rollcall");
     final body = {
       "numberCode": numberCode,
       "deviceId": deviceId,
     };
     final resp = await dio.put<Map<String, dynamic>>(url,
-        data: body, options: Options(responseType: ResponseType.json));
+        data: body,
+        cancelToken: cancelToken,
+        options: Options(responseType: ResponseType.json));
     return resp;
   }
 
@@ -305,7 +317,13 @@ class TronClassService {
     final url = AppOrg.url("/api/radar/rollcalls?api_version=1.1.0");
     final resp =
         await dio.get(url, options: Options(responseType: ResponseType.json));
-    return RollcallsResponse.fromJson(resp.data);
+    if (resp.statusCode == 401 || resp.statusCode == 403) {
+      throw const TronClassAuthExpiredException();
+    }
+    if (resp.statusCode != 200 || resp.data is! Map<String, dynamic>) {
+      throw Exception('获取签到列表失败：HTTP ${resp.statusCode}');
+    }
+    return RollcallsResponse.fromJson(resp.data as Map<String, dynamic>);
   }
 
   static Future<Response<Map<String, dynamic>>> signRadar(

@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
+import 'package:tronclass/auth/login_session.dart';
 import 'package:tronclass/data/changke_client.dart';
 import 'package:tronclass/data/model/tron_class/rollcalls_response/rollcalls_response.dart';
 import 'package:tronclass/data/service/tronclass.dart';
@@ -7,8 +9,16 @@ import 'package:tronclass/data/service/tronclass.dart';
 class RollcallController extends GetxController {
   var rollcalls = <Rollcalls>[].obs; // Observable list to hold rollcall data
   var isLoading = true.obs; // Loading state
+  var errorMessage = ''.obs;
+  var isAuthExpired = false.obs;
   var clickCount = 0.obs; // 点击计数
   var showMockData = false.obs; // 是否显示mock数据
+
+  @override
+  void onInit() {
+    super.onInit();
+    fetchRollcalls();
+  }
 
   // 处理隐藏按钮点击
   void onHiddenButtonTap() {
@@ -30,6 +40,8 @@ class RollcallController extends GetxController {
       if (!isPullRefresh) {
         isLoading(true);
       }
+      errorMessage.value = '';
+      isAuthExpired.value = false;
 
       if (showMockData.value) {
         final response = jsonDecode(mockData);
@@ -43,8 +55,13 @@ class RollcallController extends GetxController {
       final rollcallsResp =
           await TronClassService.getRollcalls(ChangkeClient.instance.dio);
       this.rollcalls.value = rollcallsResp.rollcalls;
+    } on TronClassAuthExpiredException catch (e) {
+      isAuthExpired.value = true;
+      errorMessage.value = e.message;
+      rollcalls.value = [];
     } catch (e) {
-      print("Error fetching data: $e");
+      debugPrint("Error fetching data: $e");
+      errorMessage.value = LoginSession.describe(e);
       rollcalls.value = []; // 异常时也清空数据
     } finally {
       isLoading(false);

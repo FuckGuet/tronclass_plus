@@ -10,6 +10,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 import 'package:tronclass/data/changke_client.dart';
 import 'package:tronclass/data/get_storage.dart';
+import 'package:tronclass/data/org_store.dart';
 
 class WebViewArgs {
   final String url;
@@ -20,11 +21,14 @@ class WebViewArgs {
 Future<void> _setupWebViewCookie(String? url) async {
   final cookieManager = WebViewCookieManager();
 
-  final urls = [
-    if (url != null) url,
-    'https://cas.guet.edu.cn',
-    'https://cas.guet.edu.cn/authserver',
-  ];
+  final urls = <String>{
+    if (url != null && url.isNotEmpty) url,
+    AppOrg.current.apiUrl,
+    if (AppOrg.isGuet) ...[
+      'https://cas.guet.edu.cn',
+      'https://cas.guet.edu.cn/authserver',
+    ],
+  };
 
   for (final target in urls) {
     final uri = Uri.parse(target);

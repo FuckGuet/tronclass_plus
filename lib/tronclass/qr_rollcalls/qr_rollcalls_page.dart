@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:kt_dart/kt.dart';
 import 'package:tronclass/data/changke_client.dart';
 import 'package:vibration/vibration.dart';
 
@@ -34,14 +33,13 @@ class _QrRollcallsPageState extends State<QrRollcallsPage> {
     super.dispose();
   }
 
-  initAsync() async {
-    (await Vibration.hasCustomVibrationsSupport()).let((it) {
-      if (mounted) {
-        setState(() {
-          hasCustomVibrationsSupport = it;
-        });
-      }
-    });
+  Future<void> initAsync() async {
+    final supported = await Vibration.hasCustomVibrationsSupport();
+    if (mounted) {
+      setState(() {
+        hasCustomVibrationsSupport = supported;
+      });
+    }
   }
 
   @override
@@ -132,7 +130,7 @@ class _QrRollcallsPageState extends State<QrRollcallsPage> {
         _restartScan();
       });
     } catch (e) {
-      print("扫描处理错误: $e");
+      debugPrint("扫描处理错误: $e");
       _failAndRescan("处理扫描结果时出错");
     }
   }
@@ -212,7 +210,7 @@ class _QrSignResultPageState extends State<QrSignResultPage> {
         });
       }
     } catch (e) {
-      print("签到错误: $e");
+      debugPrint("签到错误: $e");
       if (mounted) {
         setState(() {
           currentState = QrSignState.failure;

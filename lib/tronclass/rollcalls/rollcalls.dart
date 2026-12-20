@@ -15,7 +15,6 @@ class RollcallListPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final RollcallController controller = Get.put(RollcallController());
-    controller.fetchRollcalls();
 
     return Scaffold(
       appBar: AppBar(
@@ -90,7 +89,7 @@ class MockDataBanner extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(8),
-      color: Colors.orange.withOpacity(0.1),
+      color: Colors.orange.withValues(alpha: 0.1),
       child: const Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -123,6 +122,64 @@ class RollcallContent extends StatelessWidget {
     return Obx(() {
       if (controller.isLoading.value) {
         return const Center(child: CircularProgressIndicator());
+      }
+
+      if (controller.errorMessage.value.isNotEmpty) {
+        return LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        controller.isAuthExpired.value
+                            ? Icons.lock_outline
+                            : Icons.cloud_off_outlined,
+                        size: 48,
+                        color: Theme.of(context).colorScheme.outline,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        controller.errorMessage.value,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          OutlinedButton.icon(
+                            onPressed: () => controller.fetchRollcalls(),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('重新加载'),
+                          ),
+                          if (controller.isAuthExpired.value)
+                            FilledButton.icon(
+                              onPressed: () async {
+                                final ok = await Get.toNamed(AppRoute.loginPage);
+                                if (ok == true) {
+                                  controller.fetchRollcalls();
+                                }
+                              },
+                              icon: const Icon(Icons.login),
+                              label: const Text('去登录'),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
       }
 
       if (controller.rollcalls.isEmpty) {

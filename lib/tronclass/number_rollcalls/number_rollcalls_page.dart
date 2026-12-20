@@ -29,6 +29,7 @@ class _NumberRollcallsPageState extends State<NumberRollcallsPage>
   
   late AnimationController _printerAnimationController;
   late Animation<double> _printerPaperAnimation;
+  Worker? _stateWorker;
   
   // 纸张槽的位置和尺寸
   static const double _slotTopPosition = 40.0;
@@ -55,7 +56,7 @@ class _NumberRollcallsPageState extends State<NumberRollcallsPage>
     _printerAnimationController.value = 0.0;  // 0.0对应30%
 
     // 监听状态变化，只有在状态转换时才播放打印动画
-    ever(controller.currentState, (state) {
+    _stateWorker = ever(controller.currentState, (state) {
       if (state == RollcallState.success || state == RollcallState.failure) {
         // 从当前状态开始打印完整纸条
         _printerAnimationController.forward();
@@ -68,6 +69,8 @@ class _NumberRollcallsPageState extends State<NumberRollcallsPage>
 
   @override
   void dispose() {
+    _stateWorker?.dispose();
+    _codeFocus.dispose();
     _printerAnimationController.dispose();
     super.dispose();
   }
@@ -164,13 +167,13 @@ class _NumberRollcallsPageState extends State<NumberRollcallsPage>
                               ),
                             ),
                             onPressed: controller.isBruteForcing.value
-                                ? null
+                                ? controller.cancelBruteForce
                                 : () => _confirmBruteForce(context),
                             icon: Icon(controller.isBruteForcing.value
-                                ? Icons.hourglass_top
+                                ? Icons.stop_circle_outlined
                                 : Icons.flash_on),
                             label: Text(controller.isBruteForcing.value
-                                ? '一键签到中...'
+                                ? '停止一键签到'
                                 : '一键签到'),
                           ),
                         )),
@@ -180,7 +183,7 @@ class _NumberRollcallsPageState extends State<NumberRollcallsPage>
                           controller.bruteForceAttempts.value > 0) {
                         final attempts = controller.bruteForceAttempts.value;
                         final statusText = controller.isBruteForcing.value
-                            ? '窗口并发 100，已尝试 ${attempts.toString().padLeft(4, '0')}/10000'
+                            ? '并发 ${NumberRollcallsController.bruteForceConcurrency}，已尝试 ${attempts.toString().padLeft(4, '0')}/10000'
                             : '已尝试 ${attempts.toString().padLeft(4, '0')} 个签到码';
                         return Text(
                           statusText,

@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:encrypt/encrypt.dart' as encrypt;
 import 'package:tronclass/data/get_storage.dart';
@@ -83,7 +84,7 @@ String encryptPassword(String password, List<int> key) {
     return encrypted.base64;
   } catch (e) {
     // 如果加密失败，打印错误并重新抛出
-    print("加密失败: $e");
+    debugPrint("加密失败: $e");
     rethrow;
   }
 }

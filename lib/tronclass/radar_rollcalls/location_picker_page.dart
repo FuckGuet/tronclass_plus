@@ -61,6 +61,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
     });
 
     final hasPermission = await _ensurePermission();
+    if (!mounted) return;
     if (!hasPermission) {
       setState(() {
         _isLoading = false;
@@ -74,6 +75,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
       final position = await Geolocator.getCurrentPosition(
         desiredAccuracy: LocationAccuracy.high,
       );
+      if (!mounted) return;
       _updateSelection(
         LatLng(position.latitude, position.longitude),
         accuracy: position.accuracy,
@@ -84,6 +86,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
         _statusText = '已定位到当前位置，可拖动地图微调';
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
         _statusText = '定位失败，已回退至默认位置，可手动选择';
@@ -104,6 +107,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
     }
 
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!mounted) return false;
     if (!serviceEnabled) {
       setState(() {
         _statusText = '定位服务未开启，请打开定位或手动选择位置';
