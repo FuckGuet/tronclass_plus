@@ -56,7 +56,8 @@ class AccountManagerPage extends StatelessWidget {
           body: Obx(() {
             final accounts = controller.accounts;
             final isProcessing = controller.isProcessing.value;
-            final currentUser = controller.currentUsername.value;
+            controller.currentUsername.value;
+            controller.currentOrgKey.value;
             if (accounts.isEmpty) {
               return const Center(child: Text('暂无保存的账号，登录后可自动保存'));
             }
@@ -64,7 +65,7 @@ class AccountManagerPage extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               itemBuilder: (context, index) {
                 final account = accounts[index];
-                final isCurrent = account.username == currentUser;
+                final isCurrent = controller.isCurrentAccount(account);
                 final hasSession = controller.hasSession(account);
                 return Card(
                   clipBehavior: Clip.antiAlias,
@@ -134,9 +135,7 @@ class AccountManagerPage extends StatelessWidget {
                                         account.label,
                                       );
                                       if (confirmed == true) {
-                                        controller.deleteAccount(
-                                          account.username,
-                                        );
+                                        controller.deleteAccount(account);
                                       }
                                     },
                               icon: const Icon(Icons.delete_outline, size: 18),

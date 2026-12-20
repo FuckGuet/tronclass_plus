@@ -41,6 +41,10 @@ class AppOrg {
     await getStorage.write(GetStorageKeys.currentOrg, org.toJson());
   }
 
+  static void clearCache() {
+    _cached = null;
+  }
+
   /// 接口地址拼接。`path` 以 `/` 开头，例如 `/api/profile`。
   static String url(String path) => '${current.apiUrl}$path';
 }

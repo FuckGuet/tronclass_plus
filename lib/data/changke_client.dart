@@ -50,7 +50,7 @@ class ChangkeClient {
   String? get sessionId => _sessionId;
 
   /// 这个账号固定的设备号，签到接口要带。
-  String get deviceId => AppUserAgent.deviceOf(_username).deviceId;
+  String get deviceId => AppUserAgent.deviceOf(_username, orgKey: _orgKey).deviceId;
 
   bool get isLoggedIn => _sessionId != null;
 
@@ -94,11 +94,7 @@ class ChangkeClient {
   ///
   /// 光看域名不够：公有云上的学校全挂在同一个域名下，只按域名分的话，
   /// 两所学校的会话会互相顶掉。带上机构 id 才是一所学校一套。
-  static String _orgKeyOf(TronOrg org) {
-    final host = _hostOf(org.apiUrl);
-    final id = '${org.id ?? ''}';
-    return id.isEmpty ? host : '$host#$id';
-  }
+  static String _orgKeyOf(TronOrg org) => org.orgKey;
 
   static String _sessionKeyOf(String orgKey, String username) =>
       'changke_session_id_${orgKey}_$username';
@@ -146,12 +142,19 @@ class ChangkeClient {
   }
 
   /// 获取实例。[org] 不传就用当前选中的学校。
-  static ChangkeClient getInstance({String? username, TronOrg? org}) {
+  /// [activate] 为 false 时只创建/读取实例而不改变当前全局活跃用户名。
+  static ChangkeClient getInstance({
+    String? username,
+    TronOrg? org,
+    bool activate = true,
+  }) {
     username ??= _currentUsername ?? 'default';
-    _currentUsername = username;
+    if (activate) {
+      _currentUsername = username;
+    }
     final currentOrg = org ?? AppOrg.current;
-    final apiHost = _hostOf(currentOrg.apiUrl);
-    final orgKey = _orgKeyOf(currentOrg);
+    final apiHost = currentOrg.apiHost;
+    final orgKey = currentOrg.orgKey;
     final key = '$orgKey|$username';
 
     if (_instances[key] == null) {
@@ -166,7 +169,7 @@ class ChangkeClient {
       instance._dio =
           Dio(
               BaseOptions(
-                headers: AppUserAgent.apiHeaders(username),
+                headers: AppUserAgent.apiHeaders(username, orgKey: orgKey),
                 followRedirects: false,
                 validateStatus: (status) => status != null,
                 connectTimeout: const Duration(seconds: 30),
@@ -186,7 +189,7 @@ class ChangkeClient {
       instance._casDio = Dio(
         BaseOptions(
           baseUrl: 'https://cas.guet.edu.cn/',
-          headers: AppUserAgent.casHeaders(username),
+          headers: AppUserAgent.casHeaders(username, orgKey: orgKey),
           followRedirects: false,
           validateStatus: (status) => status != null,
           connectTimeout: const Duration(minutes: 1),
@@ -220,6 +223,61 @@ class ChangkeClient {
 
   /// 便捷访问当前用户实例
   static ChangkeClient get instance => getInstance();
+
+  /// 显式激活指定「学校 + 账号」为当前全局活跃客户端。
+  static ChangkeClient activate({
+    required String username,
+    required TronOrg org,
+  }) => getInstance(username: username, org: org, activate: true);
+
+  /// 彻底清理指定「学校 + 账号」的会话、Cookie、设备指纹与内存实例。
+  static Future<void> removeAccountData({
+    required String username,
+    required TronOrg org,
+  }) async {
+    final orgKey = org.orgKey;
+    final apiHost = org.apiHost;
+    final key = '$orgKey|$username';
+
+    final existing = _instances.remove(key);
+    existing?.logout();
+
+    getStorage.remove(_sessionKeyOf(orgKey, username));
+    if (orgKey != apiHost) {
+      getStorage.remove(_sessionKeyOf(apiHost, username));
+    }
+    getStorage.remove(GetStorageKeys.deviceProfile('${orgKey}_$username'));
+
+    if (!kIsWeb) {
+      final cookieDir = Directory(
+        join(applicationSupportDirectory.path, 'cookies', orgKey, username),
+      );
+      if (cookieDir.existsSync()) {
+        try {
+          await cookieDir.delete(recursive: true);
+        } catch (_) {
+          // 文件占用或权限异常时不阻断删号流程
+        }
+      }
+    }
+  }
+
+  /// 备份导入覆盖本地存储后，重置内存中的实例与缓存并按新数据重建默认客户端。
+  static void resetRuntimeState() {
+    _instances.clear();
+    _currentUsername = null;
+    AppOrg.clearCache();
+    AppUserAgent.clearCache();
+
+    final savedUsername = getStorage.read<String>(
+      GetStorageKeys.lastLoginUsername,
+    );
+    if (savedUsername?.isNotEmpty ?? false) {
+      getInstance(username: savedUsername);
+    } else {
+      getInstance();
+    }
+  }
 
   /// 登录：获取并保存新的 session
   Future<void> login({

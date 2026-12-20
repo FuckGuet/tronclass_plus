@@ -8,7 +8,6 @@ import 'package:tronclass/auth/saved_account_storage.dart';
 import 'package:tronclass/auth/web_login_credential.dart';
 import 'package:tronclass/data/changke_client.dart';
 import 'package:tronclass/data/model/tron_org.dart';
-import 'package:tronclass/data/org_store.dart';
 import 'package:tronclass/data/service/tronclass.dart';
 
 /// 账号密码直登：给没有统一身份认证的学校用，公有云上的学校都是这样。
@@ -28,11 +27,10 @@ class PublicLogin {
       return false;
     }
 
-    // 学校先切过去：验证码、登录都要发到这所学校，会话也记在它名下
-    await AppOrg.setCurrent(org);
     final client = ChangkeClient.getInstance(
       username: credential.username,
       org: org,
+      activate: false,
     );
 
     String? captchaCode;
@@ -66,93 +64,127 @@ class PublicLogin {
 
   /// 验证码对话框：显示图片、可以点图换一张。
   static Future<String?> _askCaptcha(ChangkeClient client, TronOrg org) {
-    final image = Rx<Uint8List?>(null);
-    final error = ''.obs;
-    final loading = false.obs;
-    final controller = TextEditingController();
+    return Get.dialog<String>(_CaptchaDialog(client: client, org: org));
+  }
+}
 
-    Future<void> refresh() async {
-      if (loading.value) return;
-      loading.value = true;
-      error.value = '';
-      try {
-        image.value = await TronClassService.fetchCaptcha(
-          client.dio,
-          apiUrl: org.apiUrl,
-        );
-      } catch (e) {
-        error.value = '$e';
-      } finally {
-        loading.value = false;
+class _CaptchaDialog extends StatefulWidget {
+  const _CaptchaDialog({required this.client, required this.org});
+
+  final ChangkeClient client;
+  final TronOrg org;
+
+  @override
+  State<_CaptchaDialog> createState() => _CaptchaDialogState();
+}
+
+class _CaptchaDialogState extends State<_CaptchaDialog> {
+  final _controller = TextEditingController();
+  Uint8List? _image;
+  String _error = '';
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = '';
+    });
+    try {
+      final bytes = await TronClassService.fetchCaptcha(
+        widget.client.dio,
+        apiUrl: widget.org.apiUrl,
+      );
+      if (mounted) {
+        setState(() => _image = bytes);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = '$e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _loading = false);
       }
     }
+  }
 
-    refresh();
-
-    return Get.dialog<String>(
-      AlertDialog(
-        title: const Text('输入验证码'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${org.orgName}登录需要验证码，点图片可以换一张。',
-                style: Get.textTheme.bodySmall),
-            const SizedBox(height: 12),
-            Obx(() {
-              final bytes = image.value;
-              return InkWell(
-                onTap: refresh,
-                child: Container(
-                  height: 60,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Get.theme.colorScheme.outline),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: loading.value
-                      ? const CircularProgressIndicator(strokeWidth: 2)
-                      : bytes == null
-                          ? const Text('点这里加载验证码')
-                          : Image.memory(bytes, fit: BoxFit.contain),
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('输入验证码'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${widget.org.orgName}登录需要验证码，点图片可以换一张。',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          InkWell(
+            onTap: _refresh,
+            child: Container(
+              height: 60,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.outline,
                 ),
-              );
-            }),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              autofocus: true,
-              maxLength: 4,
-              textInputAction: TextInputAction.done,
-              onSubmitted: (value) => Get.back<String>(result: value.trim()),
-              decoration: const InputDecoration(
-                labelText: '验证码',
-                border: OutlineInputBorder(),
-                counterText: '',
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: _loading
+                  ? const CircularProgressIndicator(strokeWidth: 2)
+                  : _image == null
+                      ? const Text('点这里加载验证码')
+                      : Image.memory(_image!, fit: BoxFit.contain),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            maxLength: 4,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (value) => Get.back<String>(result: value.trim()),
+            decoration: const InputDecoration(
+              labelText: '验证码',
+              border: OutlineInputBorder(),
+              counterText: '',
+            ),
+          ),
+          if (_error.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                _error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
-            Obx(
-              () => error.value.isEmpty
-                  ? const SizedBox.shrink()
-                  : Text(
-                      error.value,
-                      style: TextStyle(color: Get.theme.colorScheme.error),
-                    ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back<String>(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Get.back<String>(result: controller.text.trim()),
-            child: const Text('登录'),
-          ),
         ],
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Get.back<String>(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Get.back<String>(result: _controller.text.trim()),
+          child: const Text('登录'),
+        ),
+      ],
     );
   }
 }

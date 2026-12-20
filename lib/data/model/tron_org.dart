@@ -61,6 +61,14 @@ class TronOrg {
   /// 登录时要不要填验证码。
   bool get requiresCaptcha => isPublic || enableCaptchaCode;
 
+  String get apiHost => Uri.parse(apiUrl).host;
+
+  /// 会话与账号隔离用的机构键。公有云多所学校共用同一个域名，需要带上 id。
+  String get orgKey {
+    final idStr = '${id ?? ''}';
+    return idStr.isEmpty ? apiHost : '$apiHost#$idStr';
+  }
+
   static TronOrg? fromJson(Map<String, dynamic> json) {
     final area = (json['area'] as String?) ?? 'cn';
     final isPublic = json['isPublic'] == true;

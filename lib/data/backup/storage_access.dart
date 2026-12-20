@@ -10,9 +10,12 @@ class StorageAccess {
 
   /// 让用户选一个文件读进来。用户取消返回 null。
   static Future<PickedFile?> openDocument() async {
-    final result = await _channel.invokeMapMethod<String, dynamic>(
-      'openDocument',
-    );
+    final Map<String, dynamic>? result;
+    try {
+      result = await _channel.invokeMapMethod<String, dynamic>('openDocument');
+    } on MissingPluginException {
+      throw UnsupportedError('当前平台暂不支持系统文件选择器，请在 Android 端使用');
+    }
     if (result == null) return null;
     final bytes = result['bytes'];
     if (bytes is! Uint8List) return null;
@@ -24,10 +27,15 @@ class StorageAccess {
     required String name,
     required Uint8List bytes,
   }) async {
-    final result = await _channel.invokeMapMethod<String, dynamic>(
-      'createDocument',
-      {'name': name, 'bytes': bytes},
-    );
+    final Map<String, dynamic>? result;
+    try {
+      result = await _channel.invokeMapMethod<String, dynamic>(
+        'createDocument',
+        {'name': name, 'bytes': bytes},
+      );
+    } on MissingPluginException {
+      throw UnsupportedError('当前平台暂不支持系统文件选择器，请选择「分享」导出');
+    }
     if (result == null) return null;
     return '${result['name']}';
   }

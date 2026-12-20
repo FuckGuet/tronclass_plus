@@ -18,10 +18,16 @@ class AppUserAgent {
   /// 还不知道是谁时用的账号名（比如登录前的机构检索）。
   static const anonymousAccount = 'anonymous';
 
-  static DeviceProfile deviceOf(String? account) {
-    final key = (account == null || account.isEmpty)
+  static void clearCache() {
+    _cache.clear();
+  }
+
+  static DeviceProfile deviceOf(String? account, {String? orgKey}) {
+    final normalizedAccount = (account == null || account.isEmpty)
         ? anonymousAccount
         : account;
+    final hasOrgKey = orgKey != null && orgKey.isNotEmpty;
+    final key = hasOrgKey ? '${orgKey}_$normalizedAccount' : normalizedAccount;
     final cached = _cache[key];
     if (cached != null) return cached;
 
@@ -31,14 +37,31 @@ class AppUserAgent {
         : DeviceProfile.fromJson(Map<String, dynamic>.from(raw));
     if (restored != null) return _cache[key] = restored;
 
+    // 兼容老版本只按账号存设备指纹的键，迁移到新键以保持同账号指纹稳定
+    if (hasOrgKey) {
+      final legacyRaw = getStorage.read<Map>(
+        GetStorageKeys.deviceProfile(normalizedAccount),
+      );
+      final legacyRestored = legacyRaw == null
+          ? null
+          : DeviceProfile.fromJson(Map<String, dynamic>.from(legacyRaw));
+      if (legacyRestored != null) {
+        getStorage.write(
+          GetStorageKeys.deviceProfile(key),
+          legacyRestored.toJson(),
+        );
+        return _cache[key] = legacyRestored;
+      }
+    }
+
     final generated = DeviceProfile.random(_random);
     getStorage.write(GetStorageKeys.deviceProfile(key), generated.toJson());
     return _cache[key] = generated;
   }
 
   /// 接口（XHR）层用的 UA。
-  static String api(String? account) {
-    final device = deviceOf(account);
+  static String api(String? account, {String? orgKey}) {
+    final device = deviceOf(account, orgKey: orgKey);
     return 'Mozilla/5.0 (Linux; Android ${device.androidVersion}; '
         '${device.model} Build/${device.buildId}; wv) '
         'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 '
@@ -46,8 +69,8 @@ class AppUserAgent {
   }
 
   /// 页面导航（WebView）层用的 UA，统一身份认证页面看到的是这个。
-  static String webView(String? account) {
-    final device = deviceOf(account);
+  static String webView(String? account, {String? orgKey}) {
+    final device = deviceOf(account, orgKey: orgKey);
     return 'Mozilla/5.0 (Linux; Android ${device.androidVersion}; '
         '${device.model} Build/${device.buildId}; ) '
         'AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 '
@@ -58,8 +81,8 @@ class AppUserAgent {
 
   /// 接口请求的固定头。网页容器是从 `http://localhost` 这个本地页面
   /// 发起请求的，所以 Referer / Origin 都是它。
-  static Map<String, String> apiHeaders(String? account) => {
-    'User-Agent': api(account),
+  static Map<String, String> apiHeaders(String? account, {String? orgKey}) => {
+    'User-Agent': api(account, orgKey: orgKey),
     'Accept': 'application/json, text/plain, */*',
     'Referer': 'http://localhost/',
     'Origin': 'http://localhost',
@@ -67,8 +90,8 @@ class AppUserAgent {
 
   /// CAS 页面用的头。CAS 那边的请求是 WebView 里的页面发出来的，
   /// UA 和 Accept-Language 跟着页面走。
-  static Map<String, String> casHeaders(String? account) => {
-    'User-Agent': webView(account),
+  static Map<String, String> casHeaders(String? account, {String? orgKey}) => {
+    'User-Agent': webView(account, orgKey: orgKey),
     'Accept-Language': kAcceptLanguage,
   };
 }

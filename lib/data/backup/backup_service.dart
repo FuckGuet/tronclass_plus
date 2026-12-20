@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:pointycastle/export.dart';
 
+import 'package:tronclass/data/changke_client.dart';
 import 'package:tronclass/data/get_storage.dart';
 import 'package:tronclass/path.dart';
 
@@ -19,102 +21,51 @@ class BackupService {
   BackupService._();
 
   static const formatTag = 'tronclass-backup';
-  static const formatVersion = 1;
+  static const formatVersion = 2;
 
   /// 迭代次数按手机上能接受的耗时定，几百毫秒的量级。
   static const _iterations = 120000;
+  static const _minIterations = 10000;
+  static const _maxIterations = 1000000;
   static const _keyLength = 32; // AES-256
   static const _macLength = 32; // HMAC-SHA256
   static const _saltLength = 16;
   static const _ivLength = 16;
 
-  static final _random = Random.secure();
-
-  /// 打包成一份加密备份的字节。
+  /// 打包成一份加密备份的字节。PBKDF2 与加解密放到后台 Isolate 执行，避免卡死 UI。
   static Future<Uint8List> exportBytes(String password) async {
-    final payload = jsonEncode({
-      'exportedAt': DateTime.now().toIso8601String(),
-      'storage': _readStorage(),
-      'cookies': await _readCookies(),
-    });
-
-    final salt = _randomBytes(_saltLength);
-    final iv = _randomBytes(_ivLength);
-    final keys = _deriveKeys(password, salt);
-    final cipherText = _aes(
-      forEncryption: true,
-      key: keys.encryption,
-      iv: iv,
-      data: Uint8List.fromList(utf8.encode(payload)),
+    final payloadBytes = Uint8List.fromList(
+      utf8.encode(
+        jsonEncode({
+          'exportedAt': DateTime.now().toIso8601String(),
+          'storage': _readStorage(),
+          'cookies': await _readCookies(),
+        }),
+      ),
     );
-
-    final envelope = {
-      'format': formatTag,
-      'version': formatVersion,
-      'kdf': {
-        'algorithm': 'pbkdf2-hmac-sha256',
-        'salt': base64Encode(salt),
-        'iterations': _iterations,
-      },
-      'cipher': 'aes-256-cbc',
-      'iv': base64Encode(iv),
-      // 认证的是密文，先验后解，密码不对就不会去碰解密结果
-      'mac': base64Encode(_hmac(keys.mac, cipherText)),
-      'payload': base64Encode(cipherText),
-    };
-    return Uint8List.fromList(utf8.encode(jsonEncode(envelope)));
+    return Isolate.run(() => _encryptEnvelope(password, payloadBytes));
   }
 
   /// 读回一份备份并全量覆盖本地数据。
-  ///
-  /// 覆盖之后内存里的缓存（GetStorage 的值、已经建好的网络客户端）都还是
-  /// 旧的，所以调用方要提示用户重开 App。
   static Future<BackupSummary> importBytes(
     Uint8List bytes,
     String password,
   ) async {
-    final Map<String, dynamic> envelope;
-    try {
-      envelope = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
-    } catch (_) {
-      throw const BackupException('这不像是本 App 导出的备份文件');
+    final payload = await Isolate.run(() => _decryptEnvelope(bytes, password));
+
+    final rawStorage = payload['storage'];
+    if (rawStorage is! Map) {
+      throw const BackupException('备份文件损坏或格式无效');
     }
-
-    if (envelope['format'] != formatTag) {
-      throw const BackupException('这不像是本 App 导出的备份文件');
-    }
-    final version = envelope['version'];
-    if (version is! int || version > formatVersion) {
-      throw BackupException('备份版本 $version 比当前 App 还新，先升级 App 再导入');
-    }
-
-    final kdf = envelope['kdf'];
-    final salt = base64Decode('${(kdf as Map)['salt']}');
-    final iterations = kdf['iterations'] as int? ?? _iterations;
-    final iv = base64Decode('${envelope['iv']}');
-    final cipherText = base64Decode('${envelope['payload']}');
-    final mac = base64Decode('${envelope['mac']}');
-
-    final keys = _deriveKeys(password, salt, iterations: iterations);
-    if (!_macEquals(_hmac(keys.mac, cipherText), mac)) {
-      throw const BackupException('密码不对，或者文件被改过');
-    }
-
-    final plain = _aes(
-      forEncryption: false,
-      key: keys.encryption,
-      iv: Uint8List.fromList(iv),
-      data: Uint8List.fromList(cipherText),
-    );
-    final payload = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
-
-    final storage = Map<String, dynamic>.from(payload['storage'] as Map);
-    final cookies = Map<String, dynamic>.from(
-      (payload['cookies'] as Map?) ?? {},
-    );
+    final storage = Map<String, dynamic>.from(rawStorage);
+    final rawCookies = payload['cookies'];
+    final cookies = rawCookies is Map
+        ? Map<String, dynamic>.from(rawCookies)
+        : <String, dynamic>{};
 
     await _writeStorage(storage);
     final cookieFiles = await _writeCookies(cookies);
+    ChangkeClient.resetRuntimeState();
 
     return BackupSummary(
       exportedAt: DateTime.tryParse('${payload['exportedAt']}'),
@@ -153,7 +104,7 @@ class BackupService {
   static Directory get _cookieRoot =>
       Directory(p.join(applicationSupportDirectory.path, 'cookies'));
 
-  /// cookie 是一堆小文件，按相对路径原样存进备份。
+  /// cookie 是一堆小文件，按 POSIX 相对路径存进备份，避免跨平台分隔符不兼容。
   static Future<Map<String, String>> _readCookies() async {
     final root = _cookieRoot;
     if (!root.existsSync()) return {};
@@ -161,7 +112,8 @@ class BackupService {
     await for (final entity in root.list(recursive: true)) {
       if (entity is! File) continue;
       final relative = p.relative(entity.path, from: root.path);
-      result[relative] = base64Encode(await entity.readAsBytes());
+      final posixRelative = p.posix.joinAll(p.split(relative));
+      result[posixRelative] = base64Encode(await entity.readAsBytes());
     }
     return result;
   }
@@ -173,8 +125,13 @@ class BackupService {
     }
     var count = 0;
     for (final entry in files.entries) {
+      final segments = entry.key
+          .split(RegExp(r'[/\\]+'))
+          .where((s) => s.isNotEmpty)
+          .toList();
+      if (segments.isEmpty) continue;
       // 备份里的路径不该指到 cookies 目录外面去
-      final target = File(p.normalize(p.join(root.path, entry.key)));
+      final target = File(p.normalize(p.joinAll([root.path, ...segments])));
       if (!p.isWithin(root.path, target.path)) continue;
       await target.parent.create(recursive: true);
       await target.writeAsBytes(base64Decode('${entry.value}'));
@@ -184,6 +141,145 @@ class BackupService {
   }
 
   // ---------- 加解密 ----------
+
+  static Uint8List _encryptEnvelope(String password, Uint8List payloadBytes) {
+    final random = Random.secure();
+    final salt = _randomBytes(_saltLength, random);
+    final iv = _randomBytes(_ivLength, random);
+    final keys = _deriveKeys(password, salt);
+    final cipherText = _aes(
+      forEncryption: true,
+      key: keys.encryption,
+      iv: iv,
+      data: payloadBytes,
+    );
+    final macInput = _buildMacInput(
+      version: formatVersion,
+      salt: salt,
+      iterations: _iterations,
+      iv: iv,
+      cipherText: cipherText,
+    );
+
+    final envelope = {
+      'format': formatTag,
+      'version': formatVersion,
+      'kdf': {
+        'algorithm': 'pbkdf2-hmac-sha256',
+        'salt': base64Encode(salt),
+        'iterations': _iterations,
+      },
+      'cipher': 'aes-256-cbc',
+      'iv': base64Encode(iv),
+      'mac': base64Encode(_hmac(keys.mac, macInput)),
+      'payload': base64Encode(cipherText),
+    };
+    return Uint8List.fromList(utf8.encode(jsonEncode(envelope)));
+  }
+
+  static Map<String, dynamic> _decryptEnvelope(
+    Uint8List bytes,
+    String password,
+  ) {
+    final Map<String, dynamic> envelope;
+    try {
+      final decoded = jsonDecode(utf8.decode(bytes));
+      if (decoded is! Map<String, dynamic>) {
+        throw const BackupException('这不像是本 App 导出的备份文件');
+      }
+      envelope = decoded;
+    } on BackupException {
+      rethrow;
+    } catch (_) {
+      throw const BackupException('这不像是本 App 导出的备份文件');
+    }
+
+    if (envelope['format'] != formatTag) {
+      throw const BackupException('这不像是本 App 导出的备份文件');
+    }
+    final version = envelope['version'];
+    if (version is! int || version < 1 || version > formatVersion) {
+      throw BackupException('备份版本 $version 不受支持，请检查 App 版本');
+    }
+
+    final Uint8List salt;
+    final int iterations;
+    final Uint8List iv;
+    final Uint8List cipherText;
+    final Uint8List mac;
+    try {
+      final kdf = envelope['kdf'];
+      if (kdf is! Map) {
+        throw const BackupException('备份文件损坏或格式无效');
+      }
+      final rawIterations = kdf['iterations'] ?? _iterations;
+      if (rawIterations is! int ||
+          rawIterations < _minIterations ||
+          rawIterations > _maxIterations) {
+        throw const BackupException('备份文件参数异常或已损坏');
+      }
+      iterations = rawIterations;
+      salt = Uint8List.fromList(base64Decode('${kdf['salt']}'));
+      iv = Uint8List.fromList(base64Decode('${envelope['iv']}'));
+      cipherText = Uint8List.fromList(base64Decode('${envelope['payload']}'));
+      mac = Uint8List.fromList(base64Decode('${envelope['mac']}'));
+      if (salt.length != _saltLength || iv.length != _ivLength) {
+        throw const BackupException('备份文件损坏或格式无效');
+      }
+    } on BackupException {
+      rethrow;
+    } catch (_) {
+      throw const BackupException('备份文件损坏或格式无效');
+    }
+
+    final keys = _deriveKeys(password, salt, iterations: iterations);
+    final macInput = _buildMacInput(
+      version: version,
+      salt: salt,
+      iterations: iterations,
+      iv: iv,
+      cipherText: cipherText,
+    );
+    if (!_macEquals(_hmac(keys.mac, macInput), mac)) {
+      throw const BackupException('密码不对，或者文件被改过');
+    }
+
+    try {
+      final plain = _aes(
+        forEncryption: false,
+        key: keys.encryption,
+        iv: iv,
+        data: cipherText,
+      );
+      final payload = jsonDecode(utf8.decode(plain));
+      if (payload is! Map<String, dynamic>) {
+        throw const BackupException('备份文件损坏或格式无效');
+      }
+      return payload;
+    } on BackupException {
+      rethrow;
+    } catch (_) {
+      throw const BackupException('备份文件损坏或格式无效');
+    }
+  }
+
+  static Uint8List _buildMacInput({
+    required int version,
+    required List<int> salt,
+    required int iterations,
+    required List<int> iv,
+    required List<int> cipherText,
+  }) {
+    if (version == 1) {
+      return Uint8List.fromList(cipherText);
+    }
+    final builder = BytesBuilder(copy: false)
+      ..add(utf8.encode('v$version|$iterations|'))
+      ..add(salt)
+      ..add(iv)
+      ..add(cipherText);
+    return builder.takeBytes();
+  }
 
   static _BackupKeys _deriveKeys(
     String password,
@@ -234,8 +330,8 @@ class BackupService {
     return diff == 0;
   }
 
-  static Uint8List _randomBytes(int length) => Uint8List.fromList(
-    List<int>.generate(length, (_) => _random.nextInt(256)),
+  static Uint8List _randomBytes(int length, Random random) => Uint8List.fromList(
+    List<int>.generate(length, (_) => random.nextInt(256)),
   );
 }
 

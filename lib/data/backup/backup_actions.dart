@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:tronclass/auth/auth_controller.dart';
 import 'package:tronclass/common/toast.dart';
 import 'package:tronclass/data/backup/backup_service.dart';
 import 'package:tronclass/data/backup/storage_access.dart';
@@ -27,7 +28,7 @@ class BackupActions {
 
     final Uint8List bytes;
     try {
-      bytes = await BackupService.exportBytes(password);
+      bytes = await _runWithLoading(() => BackupService.exportBytes(password));
     } catch (e) {
       await _showMessage('导出失败', '$e');
       return;
@@ -82,7 +83,12 @@ class BackupActions {
     if (password == null) return;
 
     try {
-      final summary = await BackupService.importBytes(bytes, password);
+      final summary = await _runWithLoading(
+        () => BackupService.importBytes(bytes, password),
+      );
+      if (Get.isRegistered<AuthController>()) {
+        Get.find<AuthController>().refreshState();
+      }
       final exportedAt = summary.exportedAt;
       await _showMessage(
         '导入完成',
@@ -90,7 +96,7 @@ class BackupActions {
           if (exportedAt != null)
             '备份时间：${exportedAt.toLocal().toString().split('.').first}',
           '恢复了 ${summary.storageKeys} 项设置、${summary.cookieFiles} 个会话文件。',
-          '请完全退出 App 再重新打开，新数据才会生效。',
+          '数据已刷新并生效（如页面状态未更新，重启 App 即可）。',
         ].join('\n'),
       );
     } on BackupException catch (e) {
@@ -126,93 +132,27 @@ class BackupActions {
     );
   }
 
+  static Future<T> _runWithLoading<T>(Future<T> Function() task) async {
+    Get.dialog<void>(
+      const Center(child: CircularProgressIndicator()),
+      barrierDismissible: false,
+    );
+    try {
+      return await task();
+    } finally {
+      if (Get.isDialogOpen ?? false) {
+        Get.back<void>();
+      }
+    }
+  }
+
   static Future<String?> _askPassword({
     required String title,
     required String message,
     required bool confirm,
   }) {
-    final passwordController = TextEditingController();
-    final repeatController = TextEditingController();
-    final visible = false.obs;
-    final error = ''.obs;
-
-    void submit() {
-      final password = passwordController.text;
-      if (password.isEmpty) {
-        error.value = '密码不能为空';
-        return;
-      }
-      if (confirm && password != repeatController.text) {
-        error.value = '两次输入的密码不一样';
-        return;
-      }
-      Get.back<String>(result: password);
-    }
-
     return Get.dialog<String>(
-      AlertDialog(
-        title: Text(title),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(message, style: Get.textTheme.bodySmall),
-              const SizedBox(height: 16),
-              Obx(
-                () => TextField(
-                  controller: passwordController,
-                  autofocus: true,
-                  obscureText: !visible.value,
-                  onSubmitted: (_) => confirm ? null : submit(),
-                  decoration: InputDecoration(
-                    labelText: '密码',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        visible.value ? Icons.visibility : Icons.visibility_off,
-                      ),
-                      onPressed: () => visible.value = !visible.value,
-                    ),
-                  ),
-                ),
-              ),
-              if (confirm) ...[
-                const SizedBox(height: 12),
-                Obx(
-                  () => TextField(
-                    controller: repeatController,
-                    obscureText: !visible.value,
-                    onSubmitted: (_) => submit(),
-                    decoration: const InputDecoration(
-                      labelText: '再输一遍',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ),
-              ],
-              Obx(
-                () => error.value.isEmpty
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          error.value,
-                          style: TextStyle(color: Get.theme.colorScheme.error),
-                        ),
-                      ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back<String>(),
-            child: const Text('取消'),
-          ),
-          FilledButton(onPressed: submit, child: const Text('确定')),
-        ],
-      ),
+      _PasswordDialog(title: title, message: message, confirm: confirm),
     );
   }
 
@@ -225,6 +165,108 @@ class BackupActions {
           TextButton(onPressed: () => Get.back(), child: const Text('知道了')),
         ],
       ),
+    );
+  }
+}
+
+class _PasswordDialog extends StatefulWidget {
+  const _PasswordDialog({
+    required this.title,
+    required this.message,
+    required this.confirm,
+  });
+
+  final String title;
+  final String message;
+  final bool confirm;
+
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final _passwordController = TextEditingController();
+  final _repeatController = TextEditingController();
+  bool _visible = false;
+  String _error = '';
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _repeatController.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final password = _passwordController.text;
+    if (password.isEmpty) {
+      setState(() => _error = '密码不能为空');
+      return;
+    }
+    if (widget.confirm && password != _repeatController.text) {
+      setState(() => _error = '两次输入的密码不一样');
+      return;
+    }
+    Get.back<String>(result: password);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.message, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _passwordController,
+              autofocus: true,
+              obscureText: !_visible,
+              onSubmitted: (_) => widget.confirm ? null : _submit(),
+              decoration: InputDecoration(
+                labelText: '密码',
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _visible ? Icons.visibility : Icons.visibility_off,
+                  ),
+                  onPressed: () => setState(() => _visible = !_visible),
+                ),
+              ),
+            ),
+            if (widget.confirm) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _repeatController,
+                obscureText: !_visible,
+                onSubmitted: (_) => _submit(),
+                decoration: const InputDecoration(
+                  labelText: '再输一遍',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+            if (_error.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _error,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Get.back<String>(),
+          child: const Text('取消'),
+        ),
+        FilledButton(onPressed: _submit, child: const Text('确定')),
+      ],
     );
   }
 }

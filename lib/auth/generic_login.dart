@@ -10,7 +10,6 @@ import 'package:tronclass/auth/webview_login_page.dart';
 import 'package:tronclass/common/toast.dart';
 import 'package:tronclass/data/changke_client.dart';
 import 'package:tronclass/data/model/tron_org.dart';
-import 'package:tronclass/data/org_store.dart';
 import 'package:tronclass/data/user_agent.dart';
 import 'package:tronclass/data/service/tronclass.dart';
 import 'package:tronclass/routes.dart';
@@ -56,14 +55,14 @@ class GenericLogin {
     }
 
     try {
-      // 学校先切过去，后面所有请求（包括 x-session-id 该带给谁）都按它算
-      await AppOrg.setCurrent(org);
-
       // 换 token 用一次性的 Dio：这一步是身份认证服务器的事，
       // 既不需要学校侧的 cookie，也不该为它建一个用户实例。
       final tokenDio = Dio(
         BaseOptions(
-          headers: AppUserAgent.apiHeaders(credential.username),
+          headers: AppUserAgent.apiHeaders(
+            credential.username,
+            orgKey: org.orgKey,
+          ),
           validateStatus: (status) => status != null,
           connectTimeout: const Duration(seconds: 30),
           receiveTimeout: const Duration(seconds: 30),
@@ -84,7 +83,11 @@ class GenericLogin {
       // 账号名从 token 里取（Keycloak 的 preferred_username 就是学号），
       // 这样在换会话之前就知道该用哪个 CookieJar。
       final username = _usernameFromToken(accessToken) ?? _fallbackUser;
-      final client = ChangkeClient.getInstance(username: username, org: org);
+      final client = ChangkeClient.getInstance(
+        username: username,
+        org: org,
+        activate: false,
+      );
 
       final sessionId = await TronClassService.loginDesktopEndpoint(
         client.dio,

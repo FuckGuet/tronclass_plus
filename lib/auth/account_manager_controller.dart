@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:tronclass/auth/web_login_credential.dart';
 import 'package:tronclass/auth/auth_controller.dart';
 import 'package:tronclass/auth/generic_login.dart';
+import 'package:tronclass/auth/public_login.dart';
 import 'package:tronclass/auth/saved_account_storage.dart';
 import 'package:tronclass/common/toast.dart';
 import 'package:tronclass/data/changke_client.dart';
@@ -15,6 +16,7 @@ class AccountManagerController extends GetxController {
   final accounts = <SavedAccount>[].obs;
   final isProcessing = false.obs;
   final currentUsername = ''.obs;
+  final currentOrgKey = ''.obs;
 
   @override
   void onInit() {
@@ -31,7 +33,12 @@ class AccountManagerController extends GetxController {
   void refreshCurrentUser() {
     final stored = getStorage.read<String>(GetStorageKeys.lastLoginUsername);
     currentUsername.value = stored ?? '';
+    currentOrgKey.value = AppOrg.current.orgKey;
   }
+
+  bool isCurrentAccount(SavedAccount account) =>
+      account.username == currentUsername.value &&
+      account.org.orgKey == currentOrgKey.value;
 
   /// 这个账号还留着会话没有——留着才能直接切过去。
   bool hasSession(SavedAccount account) => ChangkeClient.hasStoredSession(
@@ -45,10 +52,10 @@ class AccountManagerController extends GetxController {
     if (isProcessing.value) return;
     isProcessing.value = true;
     try {
-      await AppOrg.setCurrent(account.org);
       final client = ChangkeClient.getInstance(
         username: account.username,
         org: account.org,
+        activate: false,
       );
       if (!client.isLoggedIn) {
         toastFailure0('这个账号还没有登录过，先登录一次');
@@ -64,8 +71,11 @@ class AccountManagerController extends GetxController {
         return;
       }
 
+      await AppOrg.setCurrent(account.org);
+      ChangkeClient.activate(username: account.username, org: account.org);
       final name = profile['name'];
       await getStorage.write(GetStorageKeys.lastLoginUsername, account.username);
+      await getStorage.write(GetStorageKeys.isCleanWebSession, true);
       refreshCurrentUser();
       if (Get.isRegistered<AuthController>()) {
         Get.find<AuthController>().refreshState();
@@ -92,15 +102,27 @@ class AccountManagerController extends GetxController {
     toastSuccess0('已退出当前账号');
   }
 
-  Future<void> deleteAccount(String username) async {
-    await SavedAccountStorage.removeAccount(username);
+  Future<void> deleteAccount(SavedAccount account) async {
+    final deletingCurrent = isCurrentAccount(account);
+    await SavedAccountStorage.removeAccount(
+      username: account.username,
+      org: account.org,
+    );
+    await ChangkeClient.removeAccountData(
+      username: account.username,
+      org: account.org,
+    );
+    if (deletingCurrent) {
+      await getStorage.remove(GetStorageKeys.lastLoginUsername);
+      await getStorage.write(GetStorageKeys.isCleanWebSession, true);
+      if (Get.isRegistered<AuthController>()) {
+        Get.find<AuthController>().refreshState();
+      }
+    }
     loadAccounts();
   }
 
   Future<void> loginWithAccount(SavedAccount account) async {
-    // 账号是跟着学校走的，先把当前学校切成它自己的，
-    // 否则接口地址和会话会对不上。
-    await AppOrg.setCurrent(account.org);
     isProcessing.value = true;
     final password = SavedAccountStorage.decryptPassword(account);
     isProcessing.value = false;
@@ -113,6 +135,23 @@ class AccountManagerController extends GetxController {
         credential: WebLoginCredential(
           username: account.username,
           password: password ?? '',
+        ),
+      );
+      refreshCurrentUser();
+      if (ok) Get.back(result: true);
+      return;
+    }
+
+    // 非桂电公有云直登学校：有已保存密码则直接走 PublicLogin，避免误进桂电 CAS 通道
+    if (account.org.supportsPasswordLogin &&
+        account.org.apiUrl != AppOrg.guet.apiUrl &&
+        password != null &&
+        password.isNotEmpty) {
+      final ok = await PublicLogin.run(
+        account.org,
+        credential: WebLoginCredential(
+          username: account.username,
+          password: password,
         ),
       );
       refreshCurrentUser();

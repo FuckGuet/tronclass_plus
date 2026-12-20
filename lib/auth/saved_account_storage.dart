@@ -48,6 +48,11 @@ class SavedAccount {
       ? username
       : '$displayName（$username）';
 
+  String get accountKey => '${org.orgKey}|$username';
+
+  bool matches(String targetUsername, TronOrg targetOrg) =>
+      username == targetUsername && org == targetOrg;
+
   Map<String, dynamic> toMap() {
     return {
       'username': username,
@@ -146,9 +151,10 @@ class SavedAccountStorage {
     TronOrg? org,
     required String loginMethod,
   }) async {
+    final targetOrg = org ?? AppOrg.current;
     final accounts = loadAccounts();
     final existing = accounts
-        .where((e) => e.username == username)
+        .where((e) => e.matches(username, targetOrg))
         .cast<SavedAccount?>()
         .firstWhere((e) => true, orElse: () => null);
     String? encryptedPassword;
@@ -167,18 +173,21 @@ class SavedAccountStorage {
           : existing?.displayName,
       encryptedPassword: encryptedPassword,
       iv: ivBase64,
-      org: org ?? AppOrg.current,
+      org: targetOrg,
       loginMethod: loginMethod,
       updatedAt: DateTime.now(),
     );
 
-    accounts.removeWhere((element) => element.username == username);
+    accounts.removeWhere((element) => element.matches(username, targetOrg));
     accounts.insert(0, updated);
     await _persist(accounts);
   }
 
-  static Future<void> removeAccount(String username) async {
-    final accounts = loadAccounts()..removeWhere((e) => e.username == username);
+  static Future<void> removeAccount({
+    required String username,
+    required TronOrg org,
+  }) async {
+    final accounts = loadAccounts()..removeWhere((e) => e.matches(username, org));
     await _persist(accounts);
   }
 

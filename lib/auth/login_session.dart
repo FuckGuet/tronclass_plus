@@ -10,6 +10,7 @@ import 'package:tronclass/common/toast.dart';
 import 'package:tronclass/data/changke_client.dart';
 import 'package:tronclass/data/get_storage.dart';
 import 'package:tronclass/data/model/tron_org.dart';
+import 'package:tronclass/data/org_store.dart';
 import 'package:tronclass/data/service/tronclass.dart';
 
 /// 登录拿到会话之后的收尾：认证页登进来的和账号密码登进来的，
@@ -36,6 +37,9 @@ class LoginSession {
     } catch (_) {
       // 资料拿不到不影响登录，签到接口该能用还是能用
     }
+
+    await AppOrg.setCurrent(org);
+    ChangkeClient.activate(username: username, org: org);
 
     await SavedAccountStorage.upsertAccount(
       username: username,

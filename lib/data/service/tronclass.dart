@@ -264,7 +264,12 @@ class TronClassService {
   }) async {
     final code = await getLoginCode(casDio, username, password, captchaHandler);
     final token = await getAccessToken(dio, code: code);
-    final sessionId = await loginDesktopEndpoint(dio, accessToken: token);
+    final sessionId = await loginDesktopEndpoint(
+      dio,
+      accessToken: token,
+      apiUrl: AppOrg.guet.apiUrl,
+      orgId: AppOrg.guet.id,
+    );
     return sessionId;
   }
 

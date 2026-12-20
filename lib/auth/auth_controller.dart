@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:tronclass/auth/saved_account_storage.dart';
 import 'package:tronclass/data/changke_client.dart';
 import 'package:tronclass/data/get_storage.dart';
+import 'package:tronclass/data/model/tron_org.dart';
 import 'package:tronclass/data/org_store.dart';
 
 /// 当前是谁在用这个 App。
@@ -36,14 +37,14 @@ class AuthController extends GetxController {
     isLoggedIn.value = client.isLoggedIn;
     orgName.value = org.orgName;
 
-    final account = _findAccount(username, org.apiUrl);
+    final account = _findAccount(username, org);
     accountLabel.value = account?.label ?? username;
     loginMethodLabel.value = account?.loginMethodLabel ?? '';
   }
 
-  SavedAccount? _findAccount(String username, String apiUrl) {
+  SavedAccount? _findAccount(String username, TronOrg org) {
     for (final account in SavedAccountStorage.loadAccounts()) {
-      if (account.username == username && account.org.apiUrl == apiUrl) {
+      if (account.matches(username, org)) {
         return account;
       }
     }

@@ -56,12 +56,11 @@ class LoginController extends GetxController {
 
     final username = usernameController.text.trim();
     final password = passwordController.text;
-    // 这条是桂电专用的账号密码直登（走 CAS），先把学校切回桂电，
-    // 否则接口地址还停在上一次通用登录选的学校上。
-    await AppOrg.setCurrent(AppOrg.guet);
+    // 先使用非激活实例完成认证，成功后再原子切换当前学校和活跃账号
     final client = ChangkeClient.getInstance(
       username: username,
       org: AppOrg.guet,
+      activate: false,
     );
 
     final attemptLimit = isFirstLoginAttempt.value ? 3 : 1;
@@ -76,10 +75,13 @@ class LoginController extends GetxController {
           password: password,
           captchaRequester: _showCaptchaDialog,
         );
+        final displayName = await _fetchDisplayName(client);
+        await AppOrg.setCurrent(AppOrg.guet);
+        ChangkeClient.activate(username: username, org: AppOrg.guet);
         await SavedAccountStorage.upsertAccount(
           username: username,
           password: password,
-          displayName: await _fetchDisplayName(client),
+          displayName: displayName,
           org: AppOrg.guet,
           loginMethod: LoginMethod.password,
         );
@@ -130,7 +132,10 @@ class LoginController extends GetxController {
   /// 取一次姓名，给账号列表用。拿不到不影响登录。
   Future<String?> _fetchDisplayName(ChangkeClient client) async {
     try {
-      final profile = await TronClassService.getProfile(client.dio);
+      final profile = await TronClassService.getProfile(
+        client.dio,
+        apiUrl: AppOrg.guet.apiUrl,
+      );
       final name = profile['name'];
       return name is String && name.isNotEmpty ? name : null;
     } catch (_) {
