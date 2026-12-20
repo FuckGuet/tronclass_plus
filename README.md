@@ -29,7 +29,7 @@ TronClass Plus 是非官方的 Tronclass 客户端，主打签到、雷达点名
 - **提示别用 `Get.snackbar`**：它会往路由栈里压一层，紧跟其后的 `Get.back()` 弹掉的是这层提示而不是页面——表现就是「明明登录成功了，页面却一动不动」。统一用 fluttertoast。
 
 ## 下载
-[https://github.com/Kyanivl/tronclass_plus/releases](https://github.com/Kyanivl/tronclass_plus/releases)
+[https://github.com/FuckGuet/tronclass_plus/releases](https://github.com/FuckGuet/tronclass_plus/releases)
 
 ## 开发
 

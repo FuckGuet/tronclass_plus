@@ -109,7 +109,7 @@ jobs:
               -alias "$KEY_ALIAS" \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -storepass "$KS_PASS" -keypass "$KS_PASS" \
-              -dname "CN=TronClass Plus, OU=Fork, O=Kyanivl, L=Guilin, ST=GX, C=CN"
+              -dname "CN=TronClass Plus, OU=Fork, O=FuckGuet, L=Guilin, ST=GX, C=CN"
           fi
           for file in build/app/outputs/flutter-apk/*.apk; do
             filename="${file##*/}"
