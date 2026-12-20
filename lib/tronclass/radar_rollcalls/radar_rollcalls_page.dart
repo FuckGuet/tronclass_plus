@@ -247,7 +247,7 @@ class _RadarRollcallsPageState extends State<RadarRollcallsPage> {
                 foregroundColor: Colors.white,
                 shape: const CircleBorder(),
                 elevation: 0,
-                disabledBackgroundColor: const Color(0xFF20bec8).withOpacity(0.8),
+                disabledBackgroundColor: const Color(0xFF20bec8).withValues(alpha: 0.8),
               ),
               child: Text(
                 controller.isScanning.value ? '签到中' : '签到',

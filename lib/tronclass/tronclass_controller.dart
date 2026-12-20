@@ -1,18 +1,7 @@
 import 'package:get/get.dart';
 
-import 'package:tronclass/common/toast.dart';
-
-// import 'qr_rollcalls/scan_qr.dart';
-
 class ChangkeController extends GetxController {
-  // 示例状态：夜间提示
   var greeting = "夜深了，请注意休息".obs;
-
-  // 最近访问的示例数据
-  var recentItems = <String>[
-    "模式识别（双语教学）",
-    "计算机视觉（双语教学）",
-  ].obs;
 
   @override
   void onInit() {
@@ -33,9 +22,4 @@ class ChangkeController extends GetxController {
       greeting.value = "夜深了，请注意休息";
     }
   }
-
-  Future<void> scanQr() async {
-    toastFailure0('扫码签到功能暂未开放，请使用下面的入口');
-  }
-
 }

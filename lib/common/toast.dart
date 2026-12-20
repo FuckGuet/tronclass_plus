@@ -1,9 +1,5 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/widgets.dart';
 import 'package:fluttertoast/fluttertoast.dart';
-import 'package:get/get.dart';
-import 'package:path/path.dart';
 import 'package:tronclass/routes.dart';
 
 final FToast fToast = FToast();
@@ -27,7 +23,7 @@ void toast(dynamic message, {Duration? duration, ToastGravity? gravity}) {
       children: [
         Flexible(
             child: Text(message.toString(),
-                style: TextStyle(color: Colors.black))),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface))),
       ],
     );
   }));
@@ -73,7 +69,7 @@ void toastSuccess(
                   SizedBox(width: 12.0),
                   Flexible(
                       child: Text(message.toString(),
-                          style: TextStyle(color: Colors.black))),
+                          style: TextStyle(color: Theme.of(context).colorScheme.onSurface))),
                 ],
               )));
 
@@ -106,7 +102,7 @@ void toastFailure(
         SizedBox(width: 12.0),
         Flexible(
             child: Text("${message}${error != null ? ": ${error}" : ""}",
-                style: TextStyle(color: Colors.black))),
+                style: TextStyle(color: Theme.of(context).colorScheme.onSurface))),
       ],
     );
   }));
@@ -130,14 +126,16 @@ class ToastWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Material(
-      borderRadius: BorderRadius.all(Radius.circular(12)),
+      color: Colors.transparent,
+      borderRadius: const BorderRadius.all(Radius.circular(12)),
       elevation: 2,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          color: Colors.white,
+          color: scheme.surfaceContainerHigh,
         ),
         child: child,
       ),

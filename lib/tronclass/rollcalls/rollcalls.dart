@@ -20,6 +20,20 @@ class RollcallListPage extends StatelessWidget {
       appBar: AppBar(
         title: const Text('选择签到课程'),
         actions: [
+          Obx(
+            () => IconButton(
+              tooltip: controller.autoRefreshEnabled.value
+                  ? '关闭自动刷新（每8秒）'
+                  : '开启自动刷新（防漏签）',
+              onPressed: controller.toggleAutoRefresh,
+              icon: Icon(
+                Icons.autorenew,
+                color: controller.autoRefreshEnabled.value
+                    ? Theme.of(context).colorScheme.primary
+                    : null,
+              ),
+            ),
+          ),
           HiddenClickButton(controller: controller),
         ],
       ),
@@ -27,6 +41,38 @@ class RollcallListPage extends StatelessWidget {
         child: Obx(() => Column(
               children: [
                 MockDataBanner(showMockData: controller.showMockData.value),
+                if (controller.autoRefreshEnabled.value)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primaryContainer
+                        .withValues(alpha: 0.6),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.autorenew,
+                          size: 14,
+                          color: Theme.of(context).colorScheme.onPrimaryContainer,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '自动刷新已开启（每 8 秒检测一次新签到）',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onPrimaryContainer,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 Expanded(
                   child: RefreshIndicator(
                     onRefresh: () =>
@@ -198,9 +244,9 @@ class RollcallContent extends StatelessWidget {
       }
 
       return ListView.separated(
-        separatorBuilder: (_, __) => Divider(
+        separatorBuilder: (context, _) => Divider(
           thickness: 0.5,
-          color: Colors.black.withValues(alpha: 0.1),
+          color: Theme.of(context).colorScheme.outlineVariant,
         ),
         itemCount: controller.rollcalls.length,
         itemBuilder: (context, index) {
@@ -269,15 +315,18 @@ class RollcallItem extends StatelessWidget {
     }
   }
 
-  void _handleNavigation(RollcallInfo info) {
+  Future<void> _handleNavigation(RollcallInfo info) async {
     if (info.route == AppRoute.radarRollcallsPage) {
-      Get.toNamed(info.route,
+      await Get.toNamed(info.route,
           arguments: RadarRollcallsPageArgs(rollcallId: rollcall.rollcallId));
     } else if (info.route == AppRoute.numberRollcallsPage) {
-      Get.toNamed(info.route,
+      await Get.toNamed(info.route,
           arguments: NumberRollcallsPageArgs(rollcallId: rollcall.rollcallId));
     } else {
-      Get.toNamed(info.route);
+      await Get.toNamed(info.route);
+    }
+    if (Get.isRegistered<RollcallController>()) {
+      await Get.find<RollcallController>().fetchRollcalls(isPullRefresh: true);
     }
   }
 }
@@ -402,17 +451,18 @@ class RollcallStatusTag extends StatelessWidget {
   Widget build(BuildContext context) {
     if (status != "on_call_fine") return const SizedBox.shrink();
 
+    final scheme = Theme.of(context).colorScheme;
     return Container(
       margin: const EdgeInsets.only(left: 8),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: const Color(0xFFeceef2),
+        color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         _getStatusText(status),
-        style: const TextStyle(
-          color: Colors.grey,
+        style: TextStyle(
+          color: scheme.onSurfaceVariant,
           fontSize: 10,
           fontWeight: FontWeight.w900,
         ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
@@ -7,17 +8,48 @@ import 'package:tronclass/data/model/tron_class/rollcalls_response/rollcalls_res
 import 'package:tronclass/data/service/tronclass.dart';
 
 class RollcallController extends GetxController {
+  static const autoRefreshInterval = Duration(seconds: 8);
+
   var rollcalls = <Rollcalls>[].obs; // Observable list to hold rollcall data
   var isLoading = true.obs; // Loading state
   var errorMessage = ''.obs;
   var isAuthExpired = false.obs;
+  var autoRefreshEnabled = false.obs;
   var clickCount = 0.obs; // 点击计数
   var showMockData = false.obs; // 是否显示mock数据
+
+  Timer? _autoRefreshTimer;
 
   @override
   void onInit() {
     super.onInit();
     fetchRollcalls();
+  }
+
+  @override
+  void onClose() {
+    stopAutoRefresh();
+    super.onClose();
+  }
+
+  void toggleAutoRefresh() {
+    if (autoRefreshEnabled.value) {
+      stopAutoRefresh();
+      return;
+    }
+    autoRefreshEnabled.value = true;
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = Timer.periodic(autoRefreshInterval, (_) {
+      if (!isLoading.value) {
+        fetchRollcalls(isPullRefresh: true);
+      }
+    });
+  }
+
+  void stopAutoRefresh() {
+    autoRefreshEnabled.value = false;
+    _autoRefreshTimer?.cancel();
+    _autoRefreshTimer = null;
   }
 
   // 处理隐藏按钮点击
@@ -56,6 +88,7 @@ class RollcallController extends GetxController {
           await TronClassService.getRollcalls(ChangkeClient.instance.dio);
       this.rollcalls.value = rollcallsResp.rollcalls;
     } on TronClassAuthExpiredException catch (e) {
+      stopAutoRefresh();
       isAuthExpired.value = true;
       errorMessage.value = e.message;
       rollcalls.value = [];

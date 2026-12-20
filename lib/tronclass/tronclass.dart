@@ -174,8 +174,6 @@ class TronClassPage extends StatelessWidget {
 
                     const SizedBox(height: 24),
 
-                    const SizedBox(height: 24),
-
                     Obx(() {
                       final loggedIn = auth.isLoggedIn.value;
                       final scheme = Theme.of(context).colorScheme;
@@ -352,8 +350,8 @@ class TronClassPage extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Colors.white.withOpacity(0.2),
-                    Colors.white.withOpacity(0.0),
+                    Colors.white.withValues(alpha: 0.2),
+                    Colors.white.withValues(alpha: 0.0),
                   ],
                   stops: [0.0, 0.9623],
                 ),
@@ -373,8 +371,8 @@ class TronClassPage extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Colors.white.withOpacity(0.5),
-                    Colors.white.withOpacity(0.0),
+                    Colors.white.withValues(alpha: 0.5),
+                    Colors.white.withValues(alpha: 0.0),
                   ],
                   stops: [0.0, 0.9623],
                 ),

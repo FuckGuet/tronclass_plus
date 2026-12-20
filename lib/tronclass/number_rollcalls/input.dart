@@ -316,13 +316,13 @@ class _AdvancedCodeInputState extends State<AdvancedCodeInput>
                     ? _errorColor 
                     : (hasFocus && index == currentIndex) 
                         ? _activeColor 
-                        : Colors.grey.withOpacity(0.3),
+                        : Colors.grey.withValues(alpha: 0.3),
                 width: widget.hasError ? 2 : 1,
               ),
               boxShadow: [
                 if (hasFocus && index == currentIndex)
                   BoxShadow(
-                    color: _activeColor.withOpacity(0.3),
+                    color: _activeColor.withValues(alpha: 0.3),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
