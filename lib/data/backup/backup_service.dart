@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:pointycastle/export.dart';
 
@@ -141,6 +142,18 @@ class BackupService {
   }
 
   // ---------- 加解密 ----------
+
+  @visibleForTesting
+  static Uint8List encryptEnvelopeForTest(
+    String password,
+    Uint8List payloadBytes,
+  ) => _encryptEnvelope(password, payloadBytes);
+
+  @visibleForTesting
+  static Map<String, dynamic> decryptEnvelopeForTest(
+    Uint8List bytes,
+    String password,
+  ) => _decryptEnvelope(bytes, password);
 
   static Uint8List _encryptEnvelope(String password, Uint8List payloadBytes) {
     final random = Random.secure();

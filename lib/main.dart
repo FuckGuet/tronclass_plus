@@ -43,6 +43,14 @@ class TronClassPlusApp extends StatelessWidget {
           useMaterial3: true,
           colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1DB6C2)),
         ),
+        darkTheme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF1DB6C2),
+            brightness: Brightness.dark,
+          ),
+        ),
+        themeMode: ThemeMode.system,
         initialRoute: AppRoute.tronClassPage,
         builder: FToastBuilder(),
         getPages: AppRoute.routes,
