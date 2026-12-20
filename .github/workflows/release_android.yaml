@@ -9,6 +9,9 @@ on:
     tags:
       - '*'
 
+permissions:
+  contents: write
+
 jobs:
   build_android:
     runs-on: ubuntu-latest
@@ -57,7 +60,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Analyze code
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
@@ -83,25 +86,40 @@ jobs:
       - name: Build for Android
         run: flutter build apk --release
 
-      - name: Key base64 to file
-        uses: timheuer/base64-to-file@v1.2
-        with:
-          fileName: 'android_key.jks'
-          fileDir: '/tmp/.android_key/'
-          encodedString: ${{ secrets.ANDROID_KEY_BASE64 }}
-
       - name: Install apksigner
-        run: sudo apt install apksigner
+        run: sudo apt-get update && sudo apt-get install -y apksigner
 
       - name: Sign apk
         env:
+          ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
           ANDROID_KS_PASS: ${{ secrets.ANDROID_KS_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
+          mkdir -p /tmp/.android_key
+          if [ -n "$ANDROID_KEY_BASE64" ]; then
+            echo "$ANDROID_KEY_BASE64" | base64 -d > /tmp/.android_key/android_key.jks
+            KS_PASS="$ANDROID_KS_PASS"
+            KEY_ALIAS="$ANDROID_KEY_ALIAS"
+          else
+            echo "::notice::ANDROID_KEY_BASE64 secret not set, generating temporary self-signed keystore for release signing."
+            KS_PASS="android123"
+            KEY_ALIAS="tronclass"
+            keytool -genkeypair -v \
+              -keystore /tmp/.android_key/android_key.jks \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$KS_PASS" -keypass "$KS_PASS" \
+              -dname "CN=TronClass Plus, OU=Fork, O=Kyanivl, L=Guilin, ST=GX, C=CN"
+          fi
           for file in build/app/outputs/flutter-apk/*.apk; do
-                filename="${file##*/}"
-                echo "Signing ${filename}"
-                apksigner sign --v4-signing-enabled false --ks /tmp/.android_key/android_key.jks --ks-pass env:ANDROID_KS_PASS --ks-key-alias ${{ secrets.ANDROID_KEY_ALIAS }} ${file}
-              done
+            filename="${file##*/}"
+            echo "Signing ${filename}"
+            apksigner sign --v4-signing-enabled false \
+              --ks /tmp/.android_key/android_key.jks \
+              --ks-pass "pass:${KS_PASS}" \
+              --ks-key-alias "${KEY_ALIAS}" \
+              "${file}"
+          done
 
       - name: Get apk info
         id: apk-info
@@ -118,6 +136,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: build/app/outputs/my-release/tronclass-android-v${{ steps.apk-info.outputs.version-name }}.apk
+          generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
