@@ -21,6 +21,7 @@ void main() {
       final encrypted = BackupService.encryptEnvelopeForTest(
         'correct-horse-battery-staple',
         samplePayload,
+        iterations: 10000,
       );
       final envelope =
           jsonDecode(utf8.decode(encrypted)) as Map<String, dynamic>;
@@ -42,6 +43,7 @@ void main() {
       final encrypted = BackupService.encryptEnvelopeForTest(
         'secret-1',
         samplePayload,
+        iterations: 10000,
       );
       expect(
         () => BackupService.decryptEnvelopeForTest(encrypted, 'secret-2'),
@@ -53,6 +55,7 @@ void main() {
       final encrypted = BackupService.encryptEnvelopeForTest(
         'secret-1',
         samplePayload,
+        iterations: 10000,
       );
       final base = jsonDecode(utf8.decode(encrypted)) as Map<String, dynamic>;
 

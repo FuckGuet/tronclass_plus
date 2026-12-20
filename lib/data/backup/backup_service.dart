@@ -146,8 +146,9 @@ class BackupService {
   @visibleForTesting
   static Uint8List encryptEnvelopeForTest(
     String password,
-    Uint8List payloadBytes,
-  ) => _encryptEnvelope(password, payloadBytes);
+    Uint8List payloadBytes, {
+    int iterations = _iterations,
+  }) => _encryptEnvelope(password, payloadBytes, iterations: iterations);
 
   @visibleForTesting
   static Map<String, dynamic> decryptEnvelopeForTest(
@@ -155,11 +156,15 @@ class BackupService {
     String password,
   ) => _decryptEnvelope(bytes, password);
 
-  static Uint8List _encryptEnvelope(String password, Uint8List payloadBytes) {
+  static Uint8List _encryptEnvelope(
+    String password,
+    Uint8List payloadBytes, {
+    int iterations = _iterations,
+  }) {
     final random = Random.secure();
     final salt = _randomBytes(_saltLength, random);
     final iv = _randomBytes(_ivLength, random);
-    final keys = _deriveKeys(password, salt);
+    final keys = _deriveKeys(password, salt, iterations: iterations);
     final cipherText = _aes(
       forEncryption: true,
       key: keys.encryption,
@@ -169,7 +174,7 @@ class BackupService {
     final macInput = _buildMacInput(
       version: formatVersion,
       salt: salt,
-      iterations: _iterations,
+      iterations: iterations,
       iv: iv,
       cipherText: cipherText,
     );
@@ -180,7 +185,7 @@ class BackupService {
       'kdf': {
         'algorithm': 'pbkdf2-hmac-sha256',
         'salt': base64Encode(salt),
-        'iterations': _iterations,
+        'iterations': iterations,
       },
       'cipher': 'aes-256-cbc',
       'iv': base64Encode(iv),
