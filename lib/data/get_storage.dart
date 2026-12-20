@@ -26,6 +26,7 @@ class GetStorageKeys {
   static const lastLoginUsername = "lastLoginUsername";
   static const savedAccounts = "savedAccounts";
   static const accountEncryptionKey = "accountEncryptionKey";
+  static const rollcallHistory = "rollcallHistory";
 
   /// 当前选中的学校（机构），见 [AppOrg]
   static const currentOrg = "currentOrg";

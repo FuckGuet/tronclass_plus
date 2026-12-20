@@ -5,6 +5,7 @@ import 'package:tronclass/auth/login_page.dart';
 import 'package:tronclass/auth/org_search_page.dart';
 import 'package:tronclass/auth/web_login_credential.dart';
 import 'package:tronclass/auth/webview_login_page.dart';
+import 'package:tronclass/tronclass/history/rollcall_history_page.dart';
 import 'package:tronclass/tronclass/number_rollcalls/number_rollcalls_page.dart';
 import 'package:tronclass/tronclass/qr_rollcalls/qr_rollcalls_page.dart';
 import 'package:tronclass/tronclass/radar_rollcalls/location_picker_page.dart';
@@ -21,6 +22,7 @@ class AppRoute {
   static const String numberRollcallsPage = '/number-rollcalls';
   static const String radarRollcallsPage = '/radar-rollcalls';
   static const String qrRollcallsPage = '/qr-rollcalls';
+  static const String rollcallHistoryPage = '/rollcall-history';
   static const String mapLocationPickerPage = '/map-picker';
   static const String webView = '/webview';
   static const String loginPage = '/login';
@@ -46,6 +48,7 @@ class AppRoute {
           RadarRollcallsPage(args: _requireArgs<RadarRollcallsPageArgs>()),
     ),
     GetPage(name: qrRollcallsPage, page: () => const QrRollcallsPage()),
+    GetPage(name: rollcallHistoryPage, page: () => const RollcallHistoryPage()),
     GetPage(
       name: mapLocationPickerPage,
       page: () =>

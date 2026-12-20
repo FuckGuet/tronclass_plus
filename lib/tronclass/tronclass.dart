@@ -38,6 +38,13 @@ class TronClassPage extends StatelessWidget {
                 ),
               ),
               centerTitle: true,
+              actions: [
+                IconButton(
+                  tooltip: '签到记录',
+                  icon: const Icon(Icons.history),
+                  onPressed: () => Get.toNamed(AppRoute.rollcallHistoryPage),
+                ),
+              ],
             ),
             bottomNavigationBar: SafeArea(
               child: Padding(

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:tronclass/data/changke_client.dart';
+import 'package:tronclass/data/rollcall_history_storage.dart';
 import 'package:tronclass/data/service/tronclass.dart';
 import 'package:tronclass/routes.dart';
 import 'package:tronclass/tronclass/common.dart';
@@ -103,18 +104,45 @@ class RadarRollcallsController extends GetxController {
           response.statusCode == 200 && status == "on_call";
 
       if (isSuccessful) {
-        successMessage.value = getMappingMessage("success");
+        final msg = getMappingMessage("success");
+        successMessage.value = msg;
         currentState.value = RadarRollcallState.success;
+        unawaited(
+          RollcallHistoryStorage.record(
+            type: RollcallHistoryType.radar,
+            rollcallId: rollcallId.toString(),
+            success: true,
+            message: msg,
+          ),
+        );
       } else {
-        errorMessage.value = getMappingMessage(
+        final msg = getMappingMessage(
           responseData?['message'] ?? "failed",
         );
+        errorMessage.value = msg;
         currentState.value = RadarRollcallState.failure;
+        unawaited(
+          RollcallHistoryStorage.record(
+            type: RollcallHistoryType.radar,
+            rollcallId: rollcallId.toString(),
+            success: false,
+            message: msg,
+          ),
+        );
       }
     } catch (e) {
       debugPrint("Error during rollcall: $e");
-      errorMessage.value = getMappingMessage("retry");
+      final msg = getMappingMessage("retry");
+      errorMessage.value = msg;
       currentState.value = RadarRollcallState.failure;
+      unawaited(
+        RollcallHistoryStorage.record(
+          type: RollcallHistoryType.radar,
+          rollcallId: rollcallId.toString(),
+          success: false,
+          message: msg,
+        ),
+      );
     } finally {
       isScanning.value = false;
     }

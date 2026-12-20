@@ -34,6 +34,11 @@ class RollcallListPage extends StatelessWidget {
               ),
             ),
           ),
+          IconButton(
+            tooltip: '签到记录',
+            icon: const Icon(Icons.history),
+            onPressed: () => Get.toNamed(AppRoute.rollcallHistoryPage),
+          ),
           HiddenClickButton(controller: controller),
         ],
       ),

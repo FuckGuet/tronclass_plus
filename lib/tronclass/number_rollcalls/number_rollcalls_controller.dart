@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:dio/dio.dart';
 import 'package:get/get.dart';
 import 'package:tronclass/common/toast.dart';
 import 'package:tronclass/data/changke_client.dart';
+import 'package:tronclass/data/rollcall_history_storage.dart';
 import 'package:tronclass/data/service/tronclass.dart';
 import 'package:tronclass/tronclass/common.dart';
 
@@ -219,21 +221,34 @@ class NumberRollcallsController extends GetxController {
     clearError();
     currentState.value = RollcallState.success;
     successCode.value = code ?? '';
-    // 设置成功时间
     final now = DateTime.now();
     successTime.value =
         '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
 
-    // 保持显示状态，不自动重置
+    unawaited(
+      RollcallHistoryStorage.record(
+        type: RollcallHistoryType.number,
+        rollcallId: rollcallId.toString(),
+        success: true,
+        message: '签到成功',
+        detail: (code != null && code.isNotEmpty) ? '签到码 $code' : null,
+      ),
+    );
   }
 
   void showFailureState(String message) {
-    // hasError.value = true;
     errorMessage.value = message;
     currentState.value = RollcallState.failure;
     successCode.value = '';
 
-    // 保持显示状态，不自动重置
+    unawaited(
+      RollcallHistoryStorage.record(
+        type: RollcallHistoryType.number,
+        rollcallId: rollcallId.toString(),
+        success: false,
+        message: message,
+      ),
+    );
   }
 
   void resetToInputState() {

@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tronclass/data/changke_client.dart';
+import 'package:tronclass/data/rollcall_history_storage.dart';
 import 'package:vibration/vibration.dart';
 
 import '../../../../data/service/tronclass.dart';
@@ -200,23 +203,41 @@ class _QrSignResultPageState extends State<QrSignResultPage> {
       final bool isSuccessful =
           response.statusCode == 200 && status == "on_call";
 
+      final resultMessage = isSuccessful
+          ? getMappingMessage("success")
+          : getMappingMessage(responseData?['message'] ?? "failed");
+      unawaited(
+        RollcallHistoryStorage.record(
+          type: RollcallHistoryType.qr,
+          rollcallId: widget.rollcallId,
+          success: isSuccessful,
+          message: resultMessage,
+        ),
+      );
       if (mounted) {
         setState(() {
           currentState =
               isSuccessful ? QrSignState.success : QrSignState.failure;
-          message = isSuccessful
-              ? getMappingMessage("success")
-              : getMappingMessage(responseData?['message'] ?? "failed");
+          message = resultMessage;
         });
       }
     } catch (e) {
       debugPrint("签到错误: $e");
+      final failureMessage = e.toString().contains("超时")
+          ? "网络连接超时，请检查网络"
+          : getMappingMessage("retry");
+      unawaited(
+        RollcallHistoryStorage.record(
+          type: RollcallHistoryType.qr,
+          rollcallId: widget.rollcallId,
+          success: false,
+          message: failureMessage,
+        ),
+      );
       if (mounted) {
         setState(() {
           currentState = QrSignState.failure;
-          message = e.toString().contains("超时")
-              ? "网络连接超时，请检查网络"
-              : getMappingMessage("retry");
+          message = failureMessage;
         });
       }
     }
