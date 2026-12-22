@@ -193,6 +193,10 @@ void main() {
   testWidgets('CourseDetailPage mirrors original TronClass 3 groups and zh-Hans nav items', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(430, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
     final dio = Dio()..httpClientAdapter = _EmptyAdapter();
     final api = TronFullApiService(dio: dio);
     const course = TronCourse(
