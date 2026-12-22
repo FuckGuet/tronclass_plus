@@ -1,0 +1,1 @@
+"use strict";(self["webpackChunkmobile2_0"]=self["webpackChunkmobile2_0"]||[]).push([[2058],{42058:(e,r,s)=>{s.r(r),s.d(r,{default:()=>t});class o{constructor(){this.supported=!1}prepare(){return Promise.resolve(!1)}download(){return Promise.resolve(!1)}}const t=new o}}]);

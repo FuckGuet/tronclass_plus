@@ -1,0 +1,1 @@
+"use strict";(self["webpackChunkmobile2_0"]=self["webpackChunkmobile2_0"]||[]).push([[6651],{98328:(e,n,r)=>{r.r(n),r.d(n,{default:()=>l});var a=r(77577),c=r(85201);const o=(0,a.defineComponent)({__name:"scanner-jumper",setup(e){return(0,c.Y)({replace:!0,params:{codeStr:location.href}}),(e,n)=>((0,a.openBlock)(),(0,a.createElementBlock)("div"))}}),t=o,l=t}}]);

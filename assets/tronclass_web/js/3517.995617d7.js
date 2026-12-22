@@ -1,0 +1,1 @@
+"use strict";(self["webpackChunkmobile2_0"]=self["webpackChunkmobile2_0"]||[]).push([[3517],{33517:(e,n,r)=>{r.r(n),r.d(n,{FileOpenerDefault:()=>t,default:()=>l});var s=r(56022);class t{constructor(){this.logger=s.Z.get("File Opener Default")}async canOpen(e){return!1}async open(e,n=!1){return!1}}const l=new t}}]);

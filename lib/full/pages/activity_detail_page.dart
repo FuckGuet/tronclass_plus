@@ -1,0 +1,186 @@
+import 'package:flutter/material.dart';
+import 'package:tronclass/common/toast.dart';
+import 'package:tronclass/data/backup/storage_access.dart';
+import 'package:tronclass/full/data/tron_full_api_service.dart';
+import 'package:tronclass/full/data/tron_full_models.dart';
+import 'package:tronclass/full/engine/tron_local_engine_page.dart';
+import 'package:tronclass/full/theme/tron_theme.dart';
+import 'package:tronclass/full/widgets/tron_html_text.dart';
+
+class ActivityDetailPage extends StatefulWidget {
+  const ActivityDetailPage({
+    super.key,
+    required this.api,
+    required this.activity,
+  });
+
+  final TronFullApiService api;
+  final TronActivity activity;
+
+  @override
+  State<ActivityDetailPage> createState() => _ActivityDetailPageState();
+}
+
+class _ActivityDetailPageState extends State<ActivityDetailPage> {
+  late TronActivity _activity;
+  bool _loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _activity = widget.activity;
+    _loadDetail();
+  }
+
+  Future<void> _loadDetail() async {
+    setState(() => _loading = true);
+    try {
+      final detail = await widget.api.getActivityDetail(widget.activity.id);
+      if (mounted) setState(() => _activity = detail);
+      widget.api.markActivityRead(widget.activity.id);
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = _activity;
+    return Theme(
+      data: TronTheme.build(context),
+      child: Scaffold(
+        appBar: AppBar(title: Text(a.typeLabel)),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            TronCard(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      TronTag(label: a.typeLabel, color: TronColors.primary),
+                      const SizedBox(width: 8),
+                      if (a.endTime != null)
+                        Expanded(
+                          child: Text(
+                            TronFormat.relativeDeadline(a.endTime),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: TronFormat.deadlineColor(a.endTime),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    a.title,
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      color: TronTheme.titleColor(context),
+                    ),
+                  ),
+                  if (_loading) ...[
+                    const SizedBox(height: 12),
+                    const LinearProgressIndicator(color: TronColors.primary),
+                  ],
+                  const Divider(height: 24),
+                  TronHtmlText(html: a.description),
+                  if (a.courseId != null && a.courseId! > 0) ...[
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.tonalIcon(
+                        onPressed: () => TronLocalEnginePage.open(
+                          route: _engineRouteFor(a),
+                          title: a.title,
+                        ),
+                        icon: const Icon(Icons.play_circle_outline),
+                        label: const Text('在内置畅课引擎中打开/预览'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor:
+                              TronColors.primary.withValues(alpha: 0.12),
+                          foregroundColor: TronColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (a.uploads.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              TronCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TronSectionHeader(title: '课件与附件（${a.uploads.length}）'),
+                    const SizedBox(height: 8),
+                    ...a.uploads.map(
+                      (u) => ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.description_outlined,
+                          color: TronColors.primary,
+                        ),
+                        title: Text(
+                          u.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 14),
+                        ),
+                        subtitle: u.sizeLabel.isNotEmpty ? Text(u.sizeLabel) : null,
+                        trailing: IconButton(
+                          tooltip: '保存附件',
+                          icon: const Icon(Icons.download_outlined),
+                          onPressed: () => _download(u),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _engineRouteFor(TronActivity a) {
+    final cid = a.courseId ?? 0;
+    final lower = a.type.toLowerCase();
+    if (lower == 'online_video') return '/course/$cid/online-video/${a.id}/info';
+    if (lower == 'page') return '/course/$cid/page/${a.id}/info';
+    if (lower == 'scorm') return '/course/$cid/scorm/${a.id}/info';
+    if (lower == 'questionnaire') return '/course/$cid/questionnaire/${a.id}/info';
+    if (lower == 'web_link') return '/course/$cid/web-link/${a.id}/info';
+    return '/course/$cid/material/${a.id}/info';
+  }
+
+  Future<void> _download(TronUploadItem u) async {
+    try {
+      final url = u.downloadUrl.isNotEmpty
+          ? u.downloadUrl
+          : await widget.api.getUploadDownloadUrl(u.id);
+      if (url == null) {
+        toastFailure0('暂时无法获取下载地址');
+        return;
+      }
+      final bytes = await widget.api.downloadBytes(url);
+      final saved = await StorageAccess.createDocument(
+        name: u.name,
+        bytes: bytes,
+      );
+      if (saved != null) toastSuccess0('已保存：$saved');
+    } catch (e) {
+      toastFailure0('下载失败：$e');
+    }
+  }
+}
