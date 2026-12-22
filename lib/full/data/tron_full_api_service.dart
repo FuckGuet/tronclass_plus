@@ -93,16 +93,23 @@ class TronFullApiService {
   }
 
   Future<bool> updateProfileName(String name) async {
-    final resp = await _client.put(_url('/api/user/name'), data: {'name': name});
+    final resp = await _client.put(
+      _url('/api/user/name'),
+      data: {'current_name': name, 'name': name},
+    );
     _checkAuth(resp);
     return resp.statusCode == 200 || resp.statusCode == 201;
   }
 
-  Future<bool> updateProfileEmail(String email) async {
-    final resp = await _client.put(
-      _url('/api/user/email'),
-      data: {'email': email},
-    );
+  Future<bool> updateProfileEmail(
+    String email, {
+    String currentPassword = '',
+  }) async {
+    final body = <String, dynamic>{'email': email};
+    if (currentPassword.isNotEmpty) {
+      body['current_password'] = currentPassword;
+    }
+    final resp = await _client.put(_url('/api/user/email'), data: body);
     _checkAuth(resp);
     return resp.statusCode == 200 || resp.statusCode == 201;
   }
@@ -114,6 +121,26 @@ class TronFullApiService {
     );
     _checkAuth(resp);
     return resp.statusCode == 200 || resp.statusCode == 201;
+  }
+
+  /// 更新用户头像（传入通过 `uploadAttachment(..., parentType: 'user_avatar')` 获取的 uploadId）。
+  Future<String?> updateProfileAvatar(int uploadId) async {
+    final resp = await _client.put(
+      _url('/api/user/avatar'),
+      data: {'original_id': uploadId},
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200 && resp.statusCode != 201) {
+      throw Exception('更新头像失败：HTTP ${resp.statusCode}');
+    }
+    final map = _asMap(resp.data);
+    final url =
+        map['avatar_big_url'] ??
+        map['big_avatar'] ??
+        map['bigAvatar'] ??
+        map['avatar_small_url'] ??
+        '';
+    return url.toString();
   }
 
   Future<List<TronTermOption>> getAcademicYears() async {
@@ -215,6 +242,18 @@ class TronFullApiService {
       return items.where((e) => !FullModeConfig.isRollcallType(e.type)).toList();
     }
     return items;
+  }
+
+  /// 获取当前进行中的签到/点名数量（隐藏模式下恒返回 0）。
+  Future<int> getOngoingRollcallCount() async {
+    if (FullModeConfig.isRollcallHidden) return 0;
+    final resp = await _client.get(
+      _url('/api/radar/rollcalls?api_version=1.1.0'),
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return 0;
+    final list = _extractList(resp.data, const ['rollcalls']);
+    return list.length;
   }
 
   // ==================== Timetable ====================
@@ -426,10 +465,47 @@ class TronFullApiService {
     return TronActivity.fromJson(_asMap(resp.data));
   }
 
-  Future<void> markActivityRead(int activityId) async {
+  Future<bool> markActivityRead(
+    int activityId, {
+    int? uploadId,
+    Map<String, dynamic>? extraData,
+    bool throwOnError = false,
+  }) async {
     try {
-      await _client.post(_url('/api/course/activities-read/$activityId'));
-    } catch (_) {}
+      final payload = <String, dynamic>{
+        if (uploadId != null && uploadId > 0) 'upload_id': uploadId,
+        if (extraData != null) ...extraData,
+      };
+      final resp = await _client.post(
+        _url('/api/course/activities-read/$activityId'),
+        data: payload,
+      );
+      final ok =
+          resp.statusCode == 200 ||
+          resp.statusCode == 201 ||
+          resp.statusCode == 204;
+      if (!ok && throwOnError) {
+        final map = _asMap(resp.data);
+        final msg = (map['msg'] ?? map['message'] ?? '').toString().trim();
+        throw Exception(
+          msg.isNotEmpty ? msg : 'HTTP ${resp.statusCode ?? '未知错误'}',
+        );
+      }
+      return ok;
+    } on DioException catch (e) {
+      if (throwOnError) {
+        final map = _asMap(e.response?.data);
+        final msg = (map['msg'] ?? map['message'] ?? '').toString().trim();
+        if (msg.isNotEmpty) throw Exception(msg);
+        final code = e.response?.statusCode;
+        if (code != null) throw Exception('HTTP $code');
+        throw Exception(e.message ?? '网络请求失败');
+      }
+      return false;
+    } catch (_) {
+      if (throwOnError) rethrow;
+      return false;
+    }
   }
 
   Future<String?> getUploadDownloadUrl(int uploadId) async {
@@ -490,12 +566,129 @@ class TronFullApiService {
         .toList();
   }
 
+  String _guessMimeType(String fileName) {
+    final lower = fileName.toLowerCase();
+    if (lower.endsWith('.png')) return 'image/png';
+    if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+    if (lower.endsWith('.webp')) return 'image/webp';
+    if (lower.endsWith('.gif')) return 'image/gif';
+    if (lower.endsWith('.pdf')) return 'application/pdf';
+    return 'application/octet-stream';
+  }
+
+  /// 对齐原版畅课 `module 23343` 的两步上传协议（支持直传、S3 预签名、七牛），失败时回退至单步 multipart。
   Future<int?> uploadAttachment({
     required String fileName,
     required Uint8List bytes,
+    String parentType = 'attachment',
   }) async {
+    final mimeType = _guessMimeType(fileName);
+    final mediaType = DioMediaType.parse(mimeType);
+
+    // Step A: 创建上传元数据记录
+    try {
+      final metaResp = await _client.post(
+        _url('/api/uploads'),
+        data: {
+          'name': fileName,
+          'size': bytes.length,
+          'parent_type': parentType,
+        },
+      );
+      _checkAuth(metaResp);
+      if (metaResp.statusCode == 200 || metaResp.statusCode == 201) {
+        final map = _asMap(metaResp.data);
+        final rawId = map['id'] ?? map['upload_id'];
+        final id = rawId is num ? rawId.toInt() : int.tryParse('$rawId');
+        final rawUploadUrl =
+            (map['upload_url'] ?? map['url'] ?? '').toString().trim();
+
+        if (id != null && id > 0) {
+          if (rawUploadUrl.isNotEmpty) {
+            final fullUploadUrl = rawUploadUrl.startsWith('http')
+                ? rawUploadUrl
+                : _url(rawUploadUrl);
+            final storageType = (map['storage_type'] ?? '').toString();
+            final transcoder = (map['transcoder'] ?? '').toString();
+            final key = (map['key'] ?? '').toString();
+
+            if (storageType == 'S3' && transcoder == 'WRPC') {
+              final externalDio = Dio();
+              final putResp = await externalDio.put<dynamic>(
+                fullUploadUrl,
+                data: Stream<List<int>>.fromIterable([bytes]),
+                options: Options(
+                  headers: {
+                    'Content-Type': mimeType,
+                    'Content-Length': bytes.length,
+                  },
+                  validateStatus: (s) => s != null && s < 400,
+                ),
+              );
+              if (putResp.statusCode == null || putResp.statusCode! >= 400) {
+                throw Exception('S3 上传失败：HTTP ${putResp.statusCode}');
+              }
+              try {
+                await _client.post(_url('/api/uploads/$id/callback'));
+              } catch (_) {
+                try {
+                  await _client.put(_url('/api/uploads/$id/uploaded'));
+                } catch (_) {}
+              }
+            } else if (rawUploadUrl.contains('qiniup.com') ||
+                rawUploadUrl.contains('up.qbox.me') ||
+                rawUploadUrl.contains('qiniu.com')) {
+              final tokenResp = await _client.get(
+                _url('/api/uptoken'),
+                queryParameters: {'key': key},
+              );
+              final tokenMap = _asMap(tokenResp.data);
+              final upToken = (tokenMap['uptoken'] ?? '').toString();
+              final externalDio = Dio();
+              await externalDio.post<dynamic>(
+                fullUploadUrl,
+                data: FormData.fromMap({
+                  'key': key,
+                  'token': upToken,
+                  'file': MultipartFile.fromBytes(
+                    bytes,
+                    filename: fileName,
+                    contentType: mediaType,
+                  ),
+                }),
+              );
+            } else {
+              final uploadResp = await _client.post<dynamic>(
+                fullUploadUrl,
+                data: FormData.fromMap({
+                  'file': MultipartFile.fromBytes(
+                    bytes,
+                    filename: fileName,
+                    contentType: mediaType,
+                  ),
+                }),
+              );
+              _checkAuth(uploadResp);
+              try {
+                await _client.put(_url('/api/uploads/$id/uploaded'));
+              } catch (_) {}
+            }
+          }
+          return id;
+        }
+      }
+    } on TronClassAuthExpiredException {
+      rethrow;
+    } catch (_) {
+      // 回退到旧版单步 multipart
+    }
+
     final form = FormData.fromMap({
-      'file': MultipartFile.fromBytes(bytes, filename: fileName),
+      'file': MultipartFile.fromBytes(
+        bytes,
+        filename: fileName,
+        contentType: mediaType,
+      ),
       'name': fileName,
     });
     final resp = await _client.post(_url('/api/uploads'), data: form);
@@ -506,7 +699,7 @@ class TronFullApiService {
     final map = _asMap(resp.data);
     final id = map['id'] ?? map['upload_id'];
     if (id is num) return id.toInt();
-    return null;
+    return int.tryParse('$id');
   }
 
   Future<bool> submitHomework({
@@ -700,8 +893,8 @@ class TronFullApiService {
         for (final row in _extractList(resp.data, const ['exam_scores'])) {
           items.add(
             TronScoreItem(
-              title: (row['title'] ?? row['name'] ?? '测验').toString(),
-              category: '测验',
+              title: (row['title'] ?? row['name'] ?? '测试').toString(),
+              category: '测试',
               score: _tryDouble(row['final_score'] ?? row['score']),
               percentage: _tryDouble(row['score_percentage']),
             ),
@@ -709,6 +902,45 @@ class TronFullApiService {
         }
       }
     } catch (_) {}
+
+    await _appendScoreCategory(
+      items,
+      '/api/course/$courseId/forum-scores',
+      const ['forum_scores', 'scores'],
+      '讨论',
+    );
+    await _appendScoreCategory(
+      items,
+      '/api/course/$courseId/rollcall-scores',
+      const ['rollcall_scores', 'scores'],
+      '点名',
+      fallbackPath: '/api/course/$courseId/rollcall-score',
+    );
+    await _appendScoreCategory(
+      items,
+      '/api/course/$courseId/performance-score',
+      const ['performance_scores', 'items', 'records'],
+      '课堂表现',
+    );
+    await _appendScoreCategory(
+      items,
+      '/api/course/$courseId/online-video-completeness/score',
+      const ['online_video_scores', 'scores'],
+      '视频',
+      fallbackPath: '/api/course/$courseId/online-video-scores',
+    );
+    await _appendScoreCategory(
+      items,
+      '/api/course/$courseId/questionnaire-scores',
+      const ['questionnaire_scores', 'scores'],
+      '问卷',
+    );
+    await _appendScoreCategory(
+      items,
+      '/api/course/$courseId/classroom-exam-scores',
+      const ['classroom_exam_scores', 'scores'],
+      '随堂测试',
+    );
 
     try {
       final resp = await _client.get(
@@ -728,6 +960,49 @@ class TronFullApiService {
       items: items,
       completenessRate: completeness,
     );
+  }
+
+  Future<void> _appendScoreCategory(
+    List<TronScoreItem> items,
+    String path,
+    List<String> keys,
+    String category, {
+    String? fallbackPath,
+  }) async {
+    try {
+      var resp = await _client.get(_url(path));
+      if (resp.statusCode != 200 && fallbackPath != null) {
+        resp = await _client.get(_url(fallbackPath));
+      }
+      if (resp.statusCode != 200) return;
+      final list = _extractList(resp.data, keys);
+      if (list.isNotEmpty) {
+        for (final row in list) {
+          items.add(
+            TronScoreItem(
+              title: (row['title'] ?? row['name'] ?? category).toString(),
+              category: category,
+              score: _tryDouble(row['final_score'] ?? row['score']),
+              percentage: _tryDouble(row['score_percentage']),
+            ),
+          );
+        }
+      } else {
+        final map = _asMap(resp.data);
+        final single = _tryDouble(
+          map['score'] ?? map['final_score'] ?? map['total_score'],
+        );
+        if (single != null) {
+          items.add(
+            TronScoreItem(
+              title: '$category总分',
+              category: category,
+              score: single,
+            ),
+          );
+        }
+      }
+    } catch (_) {}
   }
 
   // ==================== Groups, Questionnaires & Live ====================
@@ -782,6 +1057,292 @@ class TronFullApiService {
     return _extractList(resp.data, const ['live_activities', 'lives'])
         .map(TronLiveActivity.fromJson)
         .toList();
+  }
+
+  Future<TronCourse> getCourseOutline(int courseId) async {
+    final resp = await _client.get(
+      _url('/api/courses/$courseId'),
+      queryParameters: {
+        'fields':
+            'id,name,second_name,course_code,cover,description,syllabus,'
+            'credit,compulsory,start_date,end_date,archived,is_started,'
+            'is_closed,department(id,name),academic_year(id,name),'
+            'semester(id,name),instructors(id,name,email,avatar_big_url),'
+            'course_attributes(teaching_class_name,data)',
+      },
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) {
+      throw Exception('获取课程大纲失败：HTTP ${resp.statusCode}');
+    }
+    return TronCourse.fromJson(_asMap(resp.data));
+  }
+
+  Future<List<TronNavSettingItem>> getCourseNavSetting(int courseId) async {
+    final resp = await _client.get(
+      _url('/api/courses/$courseId/nav-setting'),
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return const [];
+    return _extractList(
+      resp.data,
+      const ['nav_setting', 'nav_settings', 'items'],
+    ).map(TronNavSettingItem.fromJson).toList();
+  }
+
+  Future<Map<int, TronActivityRead>> getActivityReadsForUser(
+    int courseId,
+  ) async {
+    final resp = await _client.get(
+      _url('/api/course/$courseId/activity-reads-for-user'),
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return const {};
+    final list = _extractList(resp.data, const ['activity_reads', 'reads']);
+    final map = <int, TronActivityRead>{};
+    for (final raw in list) {
+      final item = TronActivityRead.fromJson(raw);
+      if (item.activityId > 0) map[item.activityId] = item;
+    }
+    return map;
+  }
+
+  Future<Map<int, Map<String, dynamic>>> getHomeworkSubmissionStatus(
+    int courseId,
+  ) async {
+    final resp = await _client.get(
+      _url('/api/course/$courseId/homework/submission-status'),
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return const {};
+    final map = <int, Map<String, dynamic>>{};
+    final list = _extractList(
+      resp.data,
+      const ['homework_scores', 'submission_status', 'submissions', 'items'],
+    );
+    for (final row in list) {
+      final rawId = row['activity_id'] ?? row['homework_id'] ?? row['id'];
+      final id = rawId is num ? rawId.toInt() : int.tryParse('$rawId');
+      if (id != null && id > 0) map[id] = row;
+    }
+    if (map.isEmpty && resp.data is Map) {
+      _asMap(resp.data).forEach((k, v) {
+        final id = int.tryParse(k);
+        if (id != null && v is Map) {
+          map[id] = Map<String, dynamic>.from(v);
+        }
+      });
+    }
+    return map;
+  }
+
+  Future<List<TronCourseRollcallRecord>> getCourseRollcallHistory(
+    int courseId,
+    int userId,
+  ) async {
+    Response resp;
+    if (userId > 0) {
+      resp = await _client.get(
+        _url('/api/course/$courseId/student/$userId/rollcalls'),
+      );
+      _checkAuth(resp);
+      if (resp.statusCode != 200) {
+        resp = await _client.get(_url('/api/course/$courseId/rollcalls'));
+        _checkAuth(resp);
+      }
+    } else {
+      resp = await _client.get(_url('/api/course/$courseId/rollcalls'));
+      _checkAuth(resp);
+    }
+    if (resp.statusCode != 200) return const [];
+    return _extractList(
+      resp.data,
+      const ['rollcalls', 'student_rollcalls', 'items'],
+    ).map(TronCourseRollcallRecord.fromJson).toList();
+  }
+
+  Future<List<TronInteractionItem>> getCourseInteractions(int courseId) async {
+    final resp = await _client.get(_url('/api/courses/$courseId/interactions'));
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return const [];
+    return _extractList(
+      resp.data,
+      const ['interactions', 'items'],
+    ).map(TronInteractionItem.fromJson).toList();
+  }
+
+  Future<List<TronCorrectionItem>> getCourseCorrectionBooks(
+    int courseId,
+  ) async {
+    var resp = await _client.get(
+      _url('/api/courses/$courseId/correction-books'),
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) {
+      resp = await _client.get(_url('/api/course/$courseId/subject-libs'));
+      _checkAuth(resp);
+    }
+    if (resp.statusCode != 200) return const [];
+    return _extractList(
+      resp.data,
+      const ['correction_books', 'corrections', 'subjects', 'items'],
+    ).map(TronCorrectionItem.fromJson).toList();
+  }
+
+  Future<List<TronInclassReportItem>> getInclassReports(int courseId) async {
+    final resp = await _client.get(
+      _url('/api/course/$courseId/inclass-report'),
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return const [];
+    return _extractList(
+      resp.data,
+      const ['reports', 'inclass_reports', 'items'],
+    ).map(TronInclassReportItem.fromJson).toList();
+  }
+
+  Future<Map<String, dynamic>> getInclassReportOverview(int reportId) async {
+    final resp = await _client.get(
+      _url('/api/inclass-report/$reportId/overview'),
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return const {};
+    return _asMap(resp.data);
+  }
+
+  Future<TronExamSubjectSummary?> getExamSubjectsSummary(int examId) async {
+    final resp = await _client.get(
+      _url('/api/exams/$examId/subjects-summary'),
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return null;
+    return TronExamSubjectSummary.fromJson(_asMap(resp.data));
+  }
+
+  Future<List<TronModule>> getCourseModulesWithSyllabuses(int courseId) async {
+    final resp = await _client.get(
+      _url('/api/courses/$courseId'),
+      queryParameters: {
+        'fields': 'id,modules(id,name,sort,syllabuses(id,summary,module_id))',
+      },
+    );
+    _checkAuth(resp);
+    if (resp.statusCode == 200) {
+      final list = _extractList(resp.data, const ['modules'])
+          .map(TronModule.fromJson)
+          .toList()
+        ..sort((a, b) => a.sort.compareTo(b.sort));
+      if (list.isNotEmpty) return list;
+    }
+    return getCourseModules(courseId);
+  }
+
+  Future<List<TronCourseEnrollment>> getCourseEnrollments(int courseId) async {
+    var resp = await _client.get(_url('/api/courses/$courseId/enrollments'));
+    _checkAuth(resp);
+    if (resp.statusCode != 200) {
+      resp = await _client.get(_url('/api/$courseId/enrollments'));
+      _checkAuth(resp);
+    }
+    if (resp.statusCode != 200) return const [];
+    return _extractList(
+      resp.data,
+      const ['enrollments', 'users', 'students'],
+    ).map(TronCourseEnrollment.fromJson).toList();
+  }
+
+  Future<List<TronClassroomItem>> getClassroomList(int courseId) async {
+    final resp = await _client.get(
+      _url('/api/courses/$courseId/classroom-list'),
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return const [];
+    return _extractList(
+      resp.data,
+      const ['classrooms', 'classroom_list', 'activities'],
+    ).map(TronClassroomItem.fromJson).toList();
+  }
+
+  Future<TronPerformanceSummary> getPerformanceScore(int courseId) async {
+    final resp = await _client.get(
+      _url('/api/course/$courseId/performance-score'),
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return const TronPerformanceSummary();
+    return TronPerformanceSummary.fromJson(_asMap(resp.data));
+  }
+
+  Future<List<TronExamSubmission>> getExamSubmissions(int examId) async {
+    final resp = await _client.get(_url('/api/exams/$examId/submissions'));
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return const [];
+    return _extractList(resp.data, const ['submissions', 'list'])
+        .map(TronExamSubmission.fromJson)
+        .toList();
+  }
+
+  Future<Map<String, dynamic>> getQuestionnaireDetail(
+    int questionnaireId,
+  ) async {
+    final resp = await _client.get(_url('/api/questionnaires/$questionnaireId'));
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return const {};
+    return _asMap(resp.data);
+  }
+
+  Future<TronVoteDetail?> getVoteInfo(int voteId) async {
+    final resp = await _client.get(_url('/api/votes/$voteId'));
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return null;
+    return TronVoteDetail.fromJson(_asMap(resp.data));
+  }
+
+  /// 返回 `null` 表示提交成功；非空字符串为服务端返回的错误提示。
+  Future<String?> submitVote(int voteId, List<String> votes) async {
+    final resp = await _client.post(
+      _url('/api/votes/$voteId/vote'),
+      data: {'votes': votes},
+    );
+    _checkAuth(resp);
+    if (resp.statusCode == 200 ||
+        resp.statusCode == 201 ||
+        resp.statusCode == 204) {
+      return null;
+    }
+    final map = _asMap(resp.data);
+    final msg = (map['msg'] ?? map['message'] ?? '').toString().trim();
+    return msg.isNotEmpty ? msg : '提交失败（HTTP ${resp.statusCode}）';
+  }
+
+  Future<Map<String, dynamic>> getInteractionResult(int interactionId) async {
+    final resp = await _client.get(
+      _url('/api/courses/interactions/$interactionId/result'),
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return const {};
+    return _asMap(resp.data);
+  }
+
+  Future<List<Map<String, dynamic>>> getFeedbackList(
+    int feedbackActivityId,
+  ) async {
+    final resp = await _client.get(
+      _url('/api/feedback-activities/$feedbackActivityId/feedbacks'),
+    );
+    _checkAuth(resp);
+    if (resp.statusCode != 200) return const [];
+    return _extractList(resp.data, const ['feedbacks', 'items']);
+  }
+
+  Future<bool> submitFeedback(int feedbackActivityId, String content) async {
+    final resp = await _client.post(
+      _url('/api/feedback-activities/$feedbackActivityId/feedbacks'),
+      data: {'content': content},
+    );
+    _checkAuth(resp);
+    return resp.statusCode == 200 ||
+        resp.statusCode == 201 ||
+        resp.statusCode == 204;
   }
 
   double? _tryDouble(Object? v) {
