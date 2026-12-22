@@ -172,13 +172,40 @@ class TronFullApiService {
         .toList();
   }
 
-  Future<void> recordCourseVisit(int courseId) async {
+  /// 对齐原版 `app.bd305f8d.js` `putRecentVisitedCourses`：
+  /// 请求体必须是去重后的 `List<int>` 课程 ID 数组（当前访问置于首位）。
+  Future<bool> recordCourseVisit(
+    int courseId, {
+    List<int>? existingCourseIds,
+  }) async {
     try {
-      await _client.put(
+      List<int> baseIds;
+      if (existingCourseIds != null) {
+        baseIds = existingCourseIds;
+      } else {
+        try {
+          final existing = await getRecentlyVisitedCourses();
+          baseIds = existing.map((e) => e.id).toList();
+        } catch (_) {
+          baseIds = const [];
+        }
+      }
+      final ordered = <int>[
+        if (courseId > 0) courseId,
+        ...baseIds.where((id) => id > 0 && id != courseId),
+      ];
+      if (ordered.isEmpty) return false;
+      final resp = await _client.put(
         _url('/api/user/recently-visited-courses'),
-        data: {'course_id': courseId},
+        data: ordered,
       );
-    } catch (_) {}
+      _checkAuth(resp);
+      return resp.statusCode == 200 || resp.statusCode == 204;
+    } on TronClassAuthExpiredException {
+      rethrow;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<List<TronCourse>> getMyCourses({
@@ -840,42 +867,102 @@ class TronFullApiService {
     double? completeness;
     final percentages = <String, double>{};
     final items = <TronScoreItem>[];
+    final activityTitles = <int, String>{};
 
+    // 1. 学生自查总评成绩（原版 `app.bd305f8d.js` getSelfScore）
     try {
-      final resp = await _client.get(_url('/api/course/$courseId/scores'));
+      final resp = await _client.get(
+        _url('/api/course/$courseId/student-self-score'),
+      );
       _checkAuth(resp);
       if (resp.statusCode == 200) {
-        final scores = _extractList(resp.data, const ['course_scores', 'scores']);
-        if (scores.isNotEmpty) {
-          final raw = scores.first['score'] ?? scores.first['final_score'];
-          if (raw is num) totalScore = raw.toDouble();
-        }
+        final root = _asMap(resp.data);
+        final selfMap = root['self_score'] is Map
+            ? Map<String, dynamic>.from(root['self_score'] as Map)
+            : root;
+        totalScore = _tryDouble(
+          selfMap['total_score'] ??
+              selfMap['final_score'] ??
+              selfMap['raw_score'] ??
+              selfMap['score'],
+        );
       }
     } on TronClassAuthExpiredException {
       rethrow;
     } catch (_) {}
 
+    // 回退：部分学校/角色走 /api/course/:id/scores
+    if (totalScore == null) {
+      try {
+        final resp = await _client.get(_url('/api/course/$courseId/scores'));
+        _checkAuth(resp);
+        if (resp.statusCode == 200) {
+          final scores = _extractList(
+            resp.data,
+            const ['course_scores', 'scores'],
+          );
+          if (scores.isNotEmpty) {
+            totalScore = _tryDouble(
+              scores.first['total_score'] ??
+                  scores.first['final_score'] ??
+                  scores.first['score'],
+            );
+          }
+        }
+      } on TronClassAuthExpiredException {
+        rethrow;
+      } catch (_) {}
+    }
+
+    // 2. 成绩构成权重
     try {
       final resp = await _client.get(
         _url('/api/course/$courseId/score-percentages'),
       );
       if (resp.statusCode == 200) {
-        final map = _asMap(resp.data);
-        map.forEach((k, v) {
-          if (v is num) percentages[k] = v.toDouble();
+        final root = _asMap(resp.data);
+        final target = root['score_percentages'] is Map
+            ? Map<String, dynamic>.from(root['score_percentages'] as Map)
+            : root['percentages'] is Map
+            ? Map<String, dynamic>.from(root['percentages'] as Map)
+            : root;
+        target.forEach((k, v) {
+          final parsed = _tryDouble(v);
+          if (parsed != null) percentages[k] = parsed;
         });
       }
     } catch (_) {}
 
+    // 3. 作业成绩（原版返回 { activities: [...], scores: [...] }）
     try {
       final resp = await _client.get(
         _url('/api/course/$courseId/homework-scores'),
       );
       if (resp.statusCode == 200) {
-        for (final row in _extractList(resp.data, const ['homework_scores'])) {
+        final root = _asMap(resp.data);
+        final hwTitles = <int, String>{};
+        for (final act in _extractList(root, const ['activities'])) {
+          final id = _asIntId(act['id']);
+          final title = (act['title'] ?? act['name'] ?? '').toString().trim();
+          if (id > 0 && title.isNotEmpty) {
+            hwTitles[id] = title;
+            activityTitles[id] = title;
+          }
+        }
+        for (final row in _extractList(
+          resp.data,
+          const ['scores', 'homework_scores'],
+        )) {
+          final actId = _asIntId(row['homework_id'] ?? row['activity_id']);
+          final title =
+              (row['title'] ??
+                      row['name'] ??
+                      hwTitles[actId] ??
+                      (actId > 0 ? '作业 #$actId' : '作业'))
+                  .toString();
           items.add(
             TronScoreItem(
-              title: (row['title'] ?? row['name'] ?? '作业').toString(),
+              title: title,
               category: '作业',
               score: _tryDouble(row['final_score'] ?? row['score']),
               percentage: _tryDouble(row['score_percentage']),
@@ -885,15 +972,27 @@ class TronFullApiService {
       }
     } catch (_) {}
 
+    // 4. 测试成绩（优先 /api/courses/:id/exam-scores）
     try {
-      final resp = await _client.get(
-        _url('/api/courses/$courseId/exam-scores'),
-      );
+      var resp = await _client.get(_url('/api/courses/$courseId/exam-scores'));
+      if (resp.statusCode != 200) {
+        resp = await _client.get(_url('/api/course/$courseId/exam-scores'));
+      }
       if (resp.statusCode == 200) {
-        for (final row in _extractList(resp.data, const ['exam_scores'])) {
+        for (final row in _extractList(
+          resp.data,
+          const ['exam_scores', 'scores'],
+        )) {
+          final actId = _asIntId(row['activity_id'] ?? row['exam_id']);
+          final title =
+              (row['title'] ??
+                      row['name'] ??
+                      activityTitles[actId] ??
+                      (actId > 0 ? '测试 #$actId' : '测试'))
+                  .toString();
           items.add(
             TronScoreItem(
-              title: (row['title'] ?? row['name'] ?? '测试').toString(),
+              title: title,
               category: '测试',
               score: _tryDouble(row['final_score'] ?? row['score']),
               percentage: _tryDouble(row['score_percentage']),
@@ -903,43 +1002,58 @@ class TronFullApiService {
       }
     } catch (_) {}
 
+    // 5. 其余学生端分项成绩（对齐 `app.bd305f8d.js` 与 `3936.cd9b0fb5.js`）
     await _appendScoreCategory(
       items,
       '/api/course/$courseId/forum-scores',
       const ['forum_scores', 'scores'],
       '讨论',
+      titleMap: activityTitles,
     );
     await _appendScoreCategory(
       items,
-      '/api/course/$courseId/rollcall-scores',
+      '/api/course/$courseId/rollcall-score',
       const ['rollcall_scores', 'scores'],
       '点名',
-      fallbackPath: '/api/course/$courseId/rollcall-score',
+      fallbackPath: '/api/course/$courseId/rollcall-scores',
+      titleMap: activityTitles,
     );
     await _appendScoreCategory(
       items,
-      '/api/course/$courseId/performance-score',
+      '/api/course/$courseId/performance-score?isOriginalScore=true',
       const ['performance_scores', 'items', 'records'],
       '课堂表现',
+      fallbackPath: '/api/course/$courseId/performance-score',
+      titleMap: activityTitles,
     );
     await _appendScoreCategory(
       items,
       '/api/course/$courseId/online-video-completeness/score',
       const ['online_video_scores', 'scores'],
       '视频',
-      fallbackPath: '/api/course/$courseId/online-video-scores',
+      fallbackPath: '/api/course/$courseId/online-video-completeness/scores',
+      titleMap: activityTitles,
+    );
+    await _appendScoreCategory(
+      items,
+      '/api/course/$courseId/interaction-scores',
+      const ['interaction_scores', 'scores'],
+      '互动',
+      titleMap: activityTitles,
     );
     await _appendScoreCategory(
       items,
       '/api/course/$courseId/questionnaire-scores',
       const ['questionnaire_scores', 'scores'],
       '问卷',
+      titleMap: activityTitles,
     );
     await _appendScoreCategory(
       items,
       '/api/course/$courseId/classroom-exam-scores',
-      const ['classroom_exam_scores', 'scores'],
+      const ['classroom_scores', 'classroom_exam_scores', 'scores'],
       '随堂测试',
+      titleMap: activityTitles,
     );
 
     try {
@@ -962,12 +1076,20 @@ class TronFullApiService {
     );
   }
 
+  int _asIntId(Object? value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString()) ?? 0;
+  }
+
   Future<void> _appendScoreCategory(
     List<TronScoreItem> items,
     String path,
     List<String> keys,
     String category, {
     String? fallbackPath,
+    Map<int, String> titleMap = const {},
   }) async {
     try {
       var resp = await _client.get(_url(path));
@@ -978,9 +1100,16 @@ class TronFullApiService {
       final list = _extractList(resp.data, keys);
       if (list.isNotEmpty) {
         for (final row in list) {
+          final actId = _asIntId(row['activity_id'] ?? row['id']);
+          final title =
+              (row['title'] ??
+                      row['name'] ??
+                      titleMap[actId] ??
+                      (actId > 0 ? '$category #$actId' : category))
+                  .toString();
           items.add(
             TronScoreItem(
-              title: (row['title'] ?? row['name'] ?? category).toString(),
+              title: title,
               category: category,
               score: _tryDouble(row['final_score'] ?? row['score']),
               percentage: _tryDouble(row['score_percentage']),
@@ -998,6 +1127,7 @@ class TronFullApiService {
               title: '$category总分',
               category: category,
               score: single,
+              percentage: _tryDouble(map['score_percentage']),
             ),
           );
         }

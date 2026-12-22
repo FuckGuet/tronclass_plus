@@ -5,6 +5,7 @@ import 'package:tronclass/full/data/tron_full_api_service.dart';
 import 'package:tronclass/full/data/tron_full_models.dart';
 import 'package:tronclass/full/engine/tron_local_engine_page.dart';
 import 'package:tronclass/full/pages/course_subpages.dart';
+import 'package:tronclass/full/pages/full_shell_controller.dart';
 import 'package:tronclass/full/theme/tron_theme.dart';
 
 /// 1:1 复刻原版畅课 `699.9418901d.js`（`NavGrid` + `NavItem`）的课程导航页：
@@ -86,7 +87,17 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
     super.initState();
     _api = widget.api ?? TronFullApiService();
     _detail = widget.course;
+    _recordVisit();
     _loadSummary();
+  }
+
+  void _recordVisit() {
+    if (widget.course.id <= 0) return;
+    if (Get.isRegistered<FullShellController>()) {
+      Get.find<FullShellController>().recordCourseVisit(widget.course);
+    } else {
+      _api.recordCourseVisit(widget.course.id);
+    }
   }
 
   Future<void> _loadSummary() async {

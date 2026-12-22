@@ -157,7 +157,6 @@ class FullCoursesTab extends StatelessWidget {
                       course: list[index],
                       onTap: () {
                         final course = list[index];
-                        controller.api.recordCourseVisit(course.id);
                         Get.to(() => CourseDetailPage(course: course));
                       },
                     ),

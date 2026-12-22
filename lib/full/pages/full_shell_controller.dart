@@ -248,6 +248,30 @@ class FullShellController extends GetxController {
     }
   }
 
+  Future<void> recordCourseVisit(TronCourse course) async {
+    if (course.id <= 0) return;
+    final existingIds = recentCourses.map((e) => e.id).toList();
+    final updated = <TronCourse>[
+      course,
+      ...recentCourses.where((e) => e.id != course.id),
+    ];
+    recentCourses.assignAll(updated);
+
+    if (!isLoggedIn.value) return;
+    final ok = await api.recordCourseVisit(
+      course.id,
+      existingCourseIds: existingIds,
+    );
+    if (ok) {
+      try {
+        final serverList = await api.getRecentlyVisitedCourses();
+        if (serverList.isNotEmpty) {
+          recentCourses.assignAll(serverList);
+        }
+      } catch (_) {}
+    }
+  }
+
   Future<void> loadFilters() async {
     if (!isLoggedIn.value) return;
     try {

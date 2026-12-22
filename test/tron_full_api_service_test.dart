@@ -180,4 +180,91 @@ void main() {
     final groupSets = await api.getGroupSets(10);
     expect(groupSets.first.canSelfJoin, isTrue);
   });
+
+  test('recordCourseVisit sends deduplicated List<int> array with newest first', () async {
+    final adapter = _FakeAdapter((opts) {
+      if (opts.path.endsWith('/api/user/recently-visited-courses') &&
+          opts.method == 'PUT') {
+        return _json({}, status: 200);
+      }
+      return _json({}, status: 404);
+    });
+
+    final dio = Dio()..httpClientAdapter = adapter;
+    final api = TronFullApiService(dio: dio, org: testOrg);
+    final ok = await api.recordCourseVisit(
+      202,
+      existingCourseIds: const [101, 202, 303],
+    );
+
+    expect(ok, isTrue);
+    expect(adapter.requests, hasLength(1));
+    expect(adapter.requests.first.method, 'PUT');
+    expect(adapter.requests.first.data, [202, 101, 303]);
+  });
+
+  test('getCourseScoreSummary reads student-self-score and official category keys', () async {
+    final adapter = _FakeAdapter((opts) {
+      if (opts.path.endsWith('/api/course/10/student-self-score')) {
+        return _json({
+          'self_score': {'total_score': '91.5', 'raw_score': '89.0'},
+        });
+      }
+      if (opts.path.endsWith('/api/course/10/score-percentages')) {
+        return _json({'homework': '30', 'rollcall': 10});
+      }
+      if (opts.path.endsWith('/api/course/10/homework-scores')) {
+        return _json({
+          'activities': [
+            {'id': 1, 'title': 'HW1'},
+          ],
+          'scores': [
+            {'homework_id': 1, 'final_score': '95.0'},
+          ],
+        });
+      }
+      if (opts.path.endsWith('/api/course/10/rollcall-score')) {
+        return _json({'score': '100.0', 'score_percentage': '10'});
+      }
+      if (opts.path.endsWith('/api/course/10/interaction-scores')) {
+        return _json({
+          'interaction_scores': [
+            {'activity_id': 8, 'score': '100'},
+          ],
+        });
+      }
+      if (opts.path.endsWith('/api/course/10/classroom-exam-scores')) {
+        return _json({
+          'classroom_scores': [
+            {'activity_id': 7, 'score': '88.0'},
+          ],
+        });
+      }
+      return _json({}, status: 404);
+    });
+
+    final dio = Dio()..httpClientAdapter = adapter;
+    final api = TronFullApiService(dio: dio, org: testOrg);
+    final summary = await api.getCourseScoreSummary(10);
+
+    expect(summary.totalScore, 91.5);
+    expect(summary.percentages['homework'], 30.0);
+    expect(summary.percentages['rollcall'], 10.0);
+    expect(
+      summary.items.any((e) => e.category == '作业' && e.title == 'HW1' && e.score == 95.0),
+      isTrue,
+    );
+    expect(
+      summary.items.any((e) => e.category == '点名' && e.score == 100.0),
+      isTrue,
+    );
+    expect(
+      summary.items.any((e) => e.category == '互动' && e.score == 100.0),
+      isTrue,
+    );
+    expect(
+      summary.items.any((e) => e.category == '随堂测试' && e.score == 88.0),
+      isTrue,
+    );
+  });
 }

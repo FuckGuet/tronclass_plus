@@ -16,6 +16,7 @@ class CourseScoreTab extends StatefulWidget {
 
 class _CourseScoreTabState extends State<CourseScoreTab> {
   bool _loading = false;
+  String _error = '';
   TronCourseScoreSummary? _summary;
 
   @override
@@ -25,11 +26,15 @@ class _CourseScoreTabState extends State<CourseScoreTab> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = '';
+    });
     try {
       final s = await widget.api.getCourseScoreSummary(widget.courseId);
       if (mounted) setState(() => _summary = s);
-    } catch (_) {
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -44,7 +49,33 @@ class _CourseScoreTabState extends State<CourseScoreTab> {
     }
     final s = _summary;
     if (s == null) {
-      return const TronEmptyView(message: '暂未获取到成绩信息', icon: Icons.grade_outlined);
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.grade_outlined,
+                size: 44,
+                color: TronColors.placeholder,
+              ),
+              const SizedBox(height: 10),
+              Text(
+                _error.isNotEmpty ? '获取成绩失败：$_error' : '暂未获取到成绩信息',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: TronColors.info, fontSize: 13.5),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.tonalIcon(
+                onPressed: _load,
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('重试'),
+              ),
+            ],
+          ),
+        ),
+      );
     }
 
     return RefreshIndicator(

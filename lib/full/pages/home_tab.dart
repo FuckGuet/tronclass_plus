@@ -90,10 +90,8 @@ class FullHomeTab extends StatelessWidget {
                       final course = recent[index];
                       return _LastVisitedCourseCard(
                         course: course,
-                        onTap: () {
-                          controller.api.recordCourseVisit(course.id);
-                          Get.to(() => CourseDetailPage(course: course));
-                        },
+                        onTap: () =>
+                            Get.to(() => CourseDetailPage(course: course)),
                       );
                     },
                   ),
