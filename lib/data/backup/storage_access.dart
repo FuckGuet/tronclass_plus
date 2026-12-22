@@ -10,9 +10,18 @@ class StorageAccess {
 
   /// 让用户选一个文件读进来。用户取消返回 null。
   static Future<PickedFile?> openDocument() async {
+    return _openWithMethod('openDocument');
+  }
+
+  /// 让用户从系统相册/文件选择器挑一张图片。用户取消返回 null。
+  static Future<PickedFile?> openImage() async {
+    return _openWithMethod('openImage');
+  }
+
+  static Future<PickedFile?> _openWithMethod(String method) async {
     final Map<String, dynamic>? result;
     try {
-      result = await _channel.invokeMapMethod<String, dynamic>('openDocument');
+      result = await _channel.invokeMapMethod<String, dynamic>(method);
     } on MissingPluginException {
       throw UnsupportedError('当前平台暂不支持系统文件选择器，请在 Android 端使用');
     }
