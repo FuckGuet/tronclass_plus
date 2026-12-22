@@ -10,6 +10,7 @@ import 'package:tronclass/data/changke_client.dart';
 import 'package:tronclass/data/get_storage.dart';
 import 'package:tronclass/data/org_store.dart';
 import 'package:tronclass/data/service/tronclass.dart';
+import 'package:tronclass/full/engine/tron_local_asset_server.dart';
 import 'package:tronclass/routes.dart';
 
 class AccountManagerController extends GetxController {
@@ -73,6 +74,7 @@ class AccountManagerController extends GetxController {
 
       await AppOrg.setCurrent(account.org);
       ChangkeClient.activate(username: account.username, org: account.org);
+      TronLocalAssetServer.instance.invalidateAccountSession();
       final name = profile['name'];
       await getStorage.write(GetStorageKeys.lastLoginUsername, account.username);
       await getStorage.write(GetStorageKeys.isCleanWebSession, true);

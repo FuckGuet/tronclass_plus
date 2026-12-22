@@ -5,13 +5,13 @@ import 'package:tronclass/auth/login_page.dart';
 import 'package:tronclass/auth/org_search_page.dart';
 import 'package:tronclass/auth/web_login_credential.dart';
 import 'package:tronclass/auth/webview_login_page.dart';
+import 'package:tronclass/full/pages/full_shell_page.dart';
 import 'package:tronclass/tronclass/history/rollcall_history_page.dart';
 import 'package:tronclass/tronclass/number_rollcalls/number_rollcalls_page.dart';
 import 'package:tronclass/tronclass/qr_rollcalls/qr_rollcalls_page.dart';
 import 'package:tronclass/tronclass/radar_rollcalls/location_picker_page.dart';
 import 'package:tronclass/tronclass/radar_rollcalls/radar_rollcalls_page.dart';
 import 'package:tronclass/tronclass/rollcalls/rollcalls.dart';
-import 'package:tronclass/tronclass/tronclass.dart';
 import 'package:tronclass/webview/webview.dart';
 
 class AppRoute {
@@ -34,8 +34,11 @@ class AppRoute {
   /// 通用登录：统一身份认证 WebView
   static const String webviewLoginPage = '/webview-login';
 
+  /// 畅课完整功能（原生 UI + 内置授权 JS 引擎）
+  static const String fullShellPage = '/full-shell';
+
   static final List<GetPage<dynamic>> routes = [
-    GetPage(name: tronClassPage, page: () => const TronClassPage()),
+    GetPage(name: tronClassPage, page: () => const TronFullShellPage()),
     GetPage(name: rollcallListPage, page: () => const RollcallListPage()),
     GetPage(
       name: numberRollcallsPage,
@@ -69,6 +72,7 @@ class AppRoute {
       name: webView,
       page: () => WebView(args: _requireArgs<WebViewArgs>()),
     ),
+    GetPage(name: fullShellPage, page: () => const TronFullShellPage()),
   ];
 }
 

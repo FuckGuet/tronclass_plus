@@ -42,6 +42,14 @@ class MainActivity : FlutterActivity() {
                 startActivityForResult(intent, REQUEST_OPEN)
             }
 
+            "openImage" -> {
+                pendingResult = result
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("image/*")
+                startActivityForResult(intent, REQUEST_OPEN)
+            }
+
             "createDocument" -> {
                 val name = call.argument<String>("name") ?: "backup.bin"
                 val bytes = call.argument<ByteArray>("bytes")

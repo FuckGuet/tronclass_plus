@@ -6,7 +6,6 @@ import 'package:tronclass/auth/auth_controller.dart';
 import 'package:tronclass/data/changke_client.dart';
 import 'package:tronclass/data/org_store.dart';
 import 'package:tronclass/routes.dart';
-import 'package:tronclass/webview/webview.dart';
 
 import 'tronclass_controller.dart';
 
@@ -50,15 +49,11 @@ class TronClassPage extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
                 child: FilledButton(
-                  onPressed: () {
-                    // 桂电有单独的移动门户，其他学校直接开畅课网页版
-                    final url = AppOrg.isGuet
-                        ? "https://mobile.guet.edu.cn"
-                        : AppOrg.current.apiUrl;
-                    Get.toNamed(
-                      AppRoute.webView,
-                      arguments: WebViewArgs(url: url),
-                    )?.then((_) => auth.refreshState());
+                  onPressed: () async {
+                    if (await _ensureLoggedIn()) {
+                      await Get.toNamed(AppRoute.fullShellPage);
+                      auth.refreshState();
+                    }
                   },
                   style: ButtonStyle(
                     shape: WidgetStateProperty.all(
@@ -74,7 +69,7 @@ class TronClassPage extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12.0),
                     child: Text(
-                      "完整版请点此打开网页版",
+                      "进入畅课完整功能",
                       style: TextStyle(
                         fontSize: 16,
                         color: Theme.of(context).colorScheme.onPrimary,
