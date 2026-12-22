@@ -114,13 +114,61 @@ class _HomeworkDetailPageState extends State<HomeworkDetailPage> {
     }
   }
 
+  Future<void> _downloadAttachment(TronUploadItem u) async {
+    try {
+      final url = u.downloadUrl.isNotEmpty
+          ? u.downloadUrl
+          : await widget.api.getUploadDownloadUrl(u.id);
+      if (url == null) {
+        toastFailure0('暂时无法获取下载地址');
+        return;
+      }
+      final bytes = await widget.api.downloadBytes(url);
+      final saved = await StorageAccess.createDocument(
+        name: u.name,
+        bytes: bytes,
+      );
+      if (saved != null) toastSuccess0('已保存：$saved');
+    } catch (e) {
+      toastFailure0('下载失败：$e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final a = _activity;
+    final canFallbackWeb = a.courseId != null && a.courseId! > 0;
     return Theme(
       data: TronTheme.build(context),
       child: Scaffold(
-        appBar: AppBar(title: const Text('作业详情')),
+        appBar: AppBar(
+          title: const Text('作业详情'),
+          actions: [
+            if (canFallbackWeb)
+              PopupMenuButton<String>(
+                tooltip: '更多',
+                onSelected: (v) {
+                  if (v == 'webview') {
+                    TronLocalEnginePage.open(
+                      route: '/course/${a.courseId}/homework/${a.id}',
+                      title: a.title,
+                    );
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'webview',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.open_in_browser, size: 20),
+                      title: Text('网页视图兜底'),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -170,17 +218,47 @@ class _HomeworkDetailPageState extends State<HomeworkDetailPage> {
                   ],
                   const Divider(height: 22),
                   TronHtmlText(html: a.description),
-                  if (a.courseId != null && a.courseId! > 0) ...[
-                    const SizedBox(height: 14),
-                    TextButton.icon(
-                      onPressed: () => TronLocalEnginePage.open(
-                        route: '/course/${a.courseId}/homework/${a.id}',
-                        title: a.title,
+                  if (a.uploads.isNotEmpty) ...[
+                    const Divider(height: 22),
+                    Text(
+                      '作业附件（${a.uploads.length}）',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: TronTheme.titleColor(context),
                       ),
-                      icon: const Icon(Icons.open_in_new, size: 16),
-                      label: const Text('在内置畅课引擎中查看完整作业页'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: TronColors.primary,
+                    ),
+                    const SizedBox(height: 6),
+                    ...a.uploads.map(
+                      (u) => ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(
+                          Icons.description_outlined,
+                          size: 20,
+                          color: TronColors.primary,
+                        ),
+                        title: Text(
+                          u.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        subtitle: u.sizeLabel.isNotEmpty
+                            ? Text(
+                                u.sizeLabel,
+                                style: const TextStyle(fontSize: 11),
+                              )
+                            : null,
+                        trailing: IconButton(
+                          tooltip: '保存附件',
+                          icon: const Icon(
+                            Icons.download_outlined,
+                            size: 20,
+                            color: TronColors.primary,
+                          ),
+                          onPressed: () => _downloadAttachment(u),
+                        ),
                       ),
                     ),
                   ],
@@ -299,6 +377,45 @@ class _HomeworkDetailPageState extends State<HomeworkDetailPage> {
                                   style: const TextStyle(
                                     fontSize: 12,
                                     color: TronColors.primary,
+                                  ),
+                                ),
+                              ],
+                              if (s.uploads.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                ...s.uploads.map(
+                                  (u) => InkWell(
+                                    onTap: () => _downloadAttachment(u),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 3,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.attach_file,
+                                            size: 15,
+                                            color: TronColors.primary,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              u.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                color: TronColors.primary,
+                                              ),
+                                            ),
+                                          ),
+                                          const Icon(
+                                            Icons.download_outlined,
+                                            size: 15,
+                                            color: TronColors.primary,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],

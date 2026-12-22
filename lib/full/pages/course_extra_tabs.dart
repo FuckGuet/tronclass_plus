@@ -131,7 +131,7 @@ class _CourseScoreTabState extends State<CourseScoreTab> {
             ),
           ],
           const SizedBox(height: 16),
-          const TronSectionHeader(title: '分项明细'),
+          const TronSectionHeader(title: '分项明细（按类别汇总）'),
           const SizedBox(height: 10),
           if (s.items.isEmpty)
             const TronCard(
@@ -146,59 +146,132 @@ class _CourseScoreTabState extends State<CourseScoreTab> {
               ),
             )
           else
-            ...s.items.map(
-              (item) => Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: TronCard(
-                  child: Row(
-                    children: [
-                      TronTag(
-                        label: item.category,
-                        color: item.category == '作业'
-                            ? TronColors.warning
-                            : TronColors.danger,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: TronTheme.titleColor(context),
-                          ),
-                        ),
-                      ),
-                      Text(
-                        item.score != null ? item.score!.toStringAsFixed(1) : '未批改',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: item.score != null
-                              ? TronColors.score
-                              : TronColors.info,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            ..._buildGroupedScoreCards(context, s),
         ],
       ),
     );
   }
 
+  List<Widget> _buildGroupedScoreCards(
+    BuildContext context,
+    TronCourseScoreSummary s,
+  ) {
+    final grouped = <String, List<TronScoreItem>>{};
+    for (final item in s.items) {
+      grouped.putIfAbsent(item.category, () => []).add(item);
+    }
+
+    Color colorFor(String category) {
+      switch (category) {
+        case '作业':
+          return TronColors.warning;
+        case '测试':
+        case '测验':
+          return TronColors.danger;
+        case '讨论':
+          return TronColors.purple;
+        case '点名':
+          return TronColors.sky;
+        case '课堂表现':
+          return TronColors.orangeTag;
+        case '视频':
+          return TronColors.primary;
+        case '问卷':
+          return TronColors.clickable;
+        default:
+          return TronColors.score;
+      }
+    }
+
+    double? weightFor(String category) {
+      for (final entry in s.percentages.entries) {
+        if (_translateWeightKey(entry.key) == category && entry.value > 0) {
+          return entry.value;
+        }
+      }
+      return null;
+    }
+
+    return grouped.entries.map((entry) {
+      final cat = entry.key;
+      final list = entry.value;
+      final color = colorFor(cat);
+      final weight = weightFor(cat);
+      final scored = list.where((e) => e.score != null).toList();
+      final avg = scored.isEmpty
+          ? null
+          : scored.fold<double>(0, (sum, e) => sum + (e.score ?? 0)) /
+                scored.length;
+
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TronCard(
+          padding: EdgeInsets.zero,
+          child: ExpansionTile(
+            initiallyExpanded: true,
+            leading: TronTag(label: cat, color: color),
+            title: Text(
+              '共 ${list.length} 项${weight != null ? ' · 占比 ${weight.toStringAsFixed(0)}%' : ''}',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: TronTheme.titleColor(context),
+              ),
+            ),
+            trailing: Text(
+              avg != null ? '均分 ${avg.toStringAsFixed(1)}' : '未出分',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: avg != null ? TronColors.score : TronColors.info,
+              ),
+            ),
+            children: list.map((item) {
+              return ListTile(
+                dense: true,
+                title: Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: TronTheme.subtitleColor(context),
+                  ),
+                ),
+                subtitle: item.percentage != null && item.percentage! > 0
+                    ? Text(
+                        '分项权重 ${item.percentage!.toStringAsFixed(0)}%',
+                        style: const TextStyle(fontSize: 11),
+                      )
+                    : null,
+                trailing: Text(
+                  item.score != null ? item.score!.toStringAsFixed(1) : '未批改',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: item.score != null
+                        ? TronColors.score
+                        : TronColors.info,
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      );
+    }).toList();
+  }
+
   String _translateWeightKey(String key) {
     final lower = key.toLowerCase();
     if (lower.contains('homework')) return '作业';
-    if (lower.contains('exam')) return '测验';
+    if (lower.contains('exam')) return '测试';
     if (lower.contains('forum')) return '讨论';
-    if (lower.contains('performance')) return '表现';
+    if (lower.contains('performance')) return '课堂表现';
     if (lower.contains('video')) return '视频';
-    if (lower.contains('rollcall')) return '考勤';
+    if (lower.contains('rollcall')) return '点名';
     if (lower.contains('questionnaire')) return '问卷';
+    if (lower.contains('classroom')) return '随堂测试';
     if (lower.contains('interaction')) return '互动';
     return key;
   }

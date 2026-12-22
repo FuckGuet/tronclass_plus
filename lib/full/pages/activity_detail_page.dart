@@ -6,6 +6,7 @@ import 'package:tronclass/full/data/tron_full_models.dart';
 import 'package:tronclass/full/engine/tron_local_engine_page.dart';
 import 'package:tronclass/full/theme/tron_theme.dart';
 import 'package:tronclass/full/widgets/tron_html_text.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class ActivityDetailPage extends StatefulWidget {
   const ActivityDetailPage({
@@ -24,6 +25,7 @@ class ActivityDetailPage extends StatefulWidget {
 class _ActivityDetailPageState extends State<ActivityDetailPage> {
   late TronActivity _activity;
   bool _loading = false;
+  bool _readSynced = false;
 
   @override
   void initState() {
@@ -37,7 +39,8 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
     try {
       final detail = await widget.api.getActivityDetail(widget.activity.id);
       if (mounted) setState(() => _activity = detail);
-      widget.api.markActivityRead(widget.activity.id);
+      final synced = await widget.api.markActivityRead(detail.id);
+      if (mounted && synced) setState(() => _readSynced = true);
     } catch (_) {
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -47,10 +50,42 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
   @override
   Widget build(BuildContext context) {
     final a = _activity;
+    final rawLink = (a.data['url'] ?? a.data['link'] ?? '').toString().trim();
+    final hasWebLink =
+        rawLink.startsWith('http://') || rawLink.startsWith('https://');
+    final canFallbackWeb = a.courseId != null && a.courseId! > 0;
+
     return Theme(
       data: TronTheme.build(context),
       child: Scaffold(
-        appBar: AppBar(title: Text(a.typeLabel)),
+        appBar: AppBar(
+          title: Text(a.typeLabel),
+          actions: [
+            if (canFallbackWeb)
+              PopupMenuButton<String>(
+                tooltip: '更多',
+                onSelected: (v) {
+                  if (v == 'webview') {
+                    TronLocalEnginePage.open(
+                      route: _engineRouteFor(a),
+                      title: a.title,
+                    );
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'webview',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.open_in_browser, size: 20),
+                      title: Text('网页视图兜底'),
+                    ),
+                  ),
+                ],
+              ),
+          ],
+        ),
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -62,6 +97,13 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
                   Row(
                     children: [
                       TronTag(label: a.typeLabel, color: TronColors.primary),
+                      if (_readSynced || a.isRead) ...[
+                        const SizedBox(width: 6),
+                        const TronTag(
+                          label: '已同步阅读',
+                          color: TronColors.success,
+                        ),
+                      ],
                       const SizedBox(width: 8),
                       if (a.endTime != null)
                         Expanded(
@@ -92,21 +134,33 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
                   ],
                   const Divider(height: 24),
                   TronHtmlText(html: a.description),
-                  if (a.courseId != null && a.courseId! > 0) ...[
+                  if (hasWebLink) ...[
                     const SizedBox(height: 18),
                     SizedBox(
                       width: double.infinity,
-                      child: FilledButton.tonalIcon(
-                        onPressed: () => TronLocalEnginePage.open(
-                          route: _engineRouteFor(a),
-                          title: a.title,
-                        ),
-                        icon: const Icon(Icons.play_circle_outline),
-                        label: const Text('在内置畅课引擎中打开/预览'),
+                      child: FilledButton.icon(
+                        onPressed: () async {
+                          final uri = Uri.tryParse(rawLink);
+                          if (uri != null && await canLaunchUrl(uri)) {
+                            await launchUrl(
+                              uri,
+                              mode: LaunchMode.externalApplication,
+                            );
+                            final synced = await widget.api.markActivityRead(
+                              a.id,
+                            );
+                            if (mounted && synced) {
+                              setState(() => _readSynced = true);
+                            }
+                          } else {
+                            toastFailure0('无法打开该链接');
+                          }
+                        },
+                        icon: const Icon(Icons.open_in_new_rounded),
+                        label: const Text('打开外部链接'),
                         style: FilledButton.styleFrom(
-                          backgroundColor:
-                              TronColors.primary.withValues(alpha: 0.12),
-                          foregroundColor: TronColors.primary,
+                          backgroundColor: TronColors.primary,
+                          foregroundColor: Colors.white,
                         ),
                       ),
                     ),
@@ -178,7 +232,14 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
         name: u.name,
         bytes: bytes,
       );
-      if (saved != null) toastSuccess0('已保存：$saved');
+      if (saved != null) {
+        final synced = await widget.api.markActivityRead(
+          _activity.id,
+          uploadId: u.id,
+        );
+        if (mounted && synced) setState(() => _readSynced = true);
+        toastSuccess0('已保存：$saved');
+      }
     } catch (e) {
       toastFailure0('下载失败：$e');
     }
