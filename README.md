@@ -18,6 +18,20 @@ TronClass Plus 是非官方的 Tronclass 客户端，主打签到、雷达点名
 - **Tronclass Web 入口**：内置 WebView 同步 Cookie、验证码弹窗、桌面/移动 UA 切换、缓存清理。
 - **二维码 / 数字签到**：独立页面快速扫码或填码，配合 ChangkeClient 完成后台请求。
 
+## 全功能原生客户端新增特性（Unified Native TronClass）
+
+在完整保留上述全部 Plus 核心功能的基础上，新增高度贴近原版畅课 2.17.0 的统一 Flutter 原生客户端壳层：
+
+- **统一四栏原生壳层（首页 / 课程 / 通知 / 我的）**：还原畅课 2.17.0 的 58dp 底部导航栏、红点角标与返回栈体验，直连全部 Plus 签到、切号与加密备份入口，无需在两套页面间割裂跳转。
+- **焕新首页**：顶栏展示学校、问候语、签到历史与切号入口；双渐变「扫码 / 签到」卡片自带进行中签到角标与实时提醒条；内置学校公告轮播、`我的课表 / 全部待办 / 加入课程 / 签到记录` 快捷入口、最近访问课程横向卡片与待办清单。
+- **课程列表与筛选**：支持按学年、学期、状态筛选课程，提供搜索与扫码/输入码加入课程入口。
+- **1:1 服务端驱动课程导航矩阵**：课程详情页由 `GET /api/courses/:id/nav-setting` 动态驱动三分组四列圆标按钮（`课程信息` / `课件活动` / `教学成果`），并按原版移动端白名单自动过滤不支持的裸扩展项（如 `extension_app`）；顶部 Hero Banner 内置 Plus 快捷签到入口，不挤占原版矩阵顺序。
+- **21 个原生业务子页面**：覆盖章节（章→节→活动与完成态）、公告、课程信息/大纲、班级成员、课件、作业（合并提交状态与原生附件下载）、测试（题型结构 `subjects-summary` 与交卷记录）、讨论版块与发帖回复、互动统一时间线、原生投票（单选/多选/判断提交与结果柱状进度条）、原生课堂反馈（列表与底部提交）、互动参与明细、点名记录（出勤统计 + Plus 快捷签到）、问卷、直录播、练习本、课堂报告、分组学习、加权成绩明细、学习分析、课堂表现。
+- **课件阅读进度同步与本地批量测试工具**：正常打开详情、打开外链、下载保存课件/附件时真实调用 `POST /api/course/activities-read/:id`（下载附带 `upload_id`）同步完成态；并在课件页提供面向本地调试验证的「批量上报」模式（全选可上报 / 全选本页 / 串行进度条 / 自动跳过已完成 / 失败原因明细与重试失败项）。
+- **原生 SAF 头像上传与资料编辑**：复用已有 `tronclass/storage_access` SAF 方法通道新增 `openImage`（零新增插件、无需存储权限），配合畅课两步上传协议与 `PUT /api/user/avatar` 实现头像预览上传、姓名/邮箱/手机号编辑及学号/院系/角色展示。
+- **通知中心升级**：新增「签到」分类胶囊与学校公告入口，点击签到通知可直达 Plus 签到页。
+- **内置离线引擎纯兜底化**：详情页不再在正文突出「在内置引擎中打开」，改为收进右上角菜单作为少数复杂场景的兜底视图。
+
 ## 关于设备标识
 
 请求头里的机型、系统版本、build 号以及签到用的 deviceId，都是**每个账号首次使用时随机生成一次、之后固定**，不读取本机任何真实设备信息：同一个账号始终表现为同一台设备（本来就该这样），不同账号之间也看不出关联。
@@ -53,13 +67,21 @@ TronClass Plus 是非官方的 Tronclass 客户端，主打签到、雷达点名
 
 ## 截图
 
-| TronClass Portal                                    | Rollcall List                                          |
-|-----------------------------------------------------|--------------------------------------------------------|
-| ![Radar](screenshot/Screenshot_20251113_023442.png) | ![Accounts](screenshot/Screenshot_20251113_023532.png) |
-| Map Picker                                          | Number Rollcall                                        |
-| ![Map](screenshot/Screenshot_20251113_031906.png)   | ![Portal](screenshot/Screenshot_20251113_023610.png)   |
-| QR Rollcall                                         | Account Manager                                        |
-| ![Login](screenshot/Screenshot_20251113_025551.png) | ![QR](screenshot/Screenshot_20251113_030024.png)       |
+### 统一原生版预览（按最新 Flutter 代码渲染，使用示例占位数据）
+
+| 统一首页（扫码/签到 + 实时提醒） | 课程列表与筛选 |
+| --- | --- |
+| ![Home](screenshot/preview_home.png) | ![Courses](screenshot/preview_courses.png) |
+| 课程导航矩阵（1:1 服务端 `nav-setting`） | 课件管理与本地批量上报 |
+| ![Course Nav](screenshot/preview_course_nav.png) | ![Courseware](screenshot/preview_courseware.png) |
+| 互动统一时间线与原生投票 | 「我的」与 Plus 工具集 |
+| ![Interactions](screenshot/preview_interactions.png) | ![Profile](screenshot/preview_profile.png) |
+
+### 经典 Plus 签到与定位页
+
+| 雷达点名助手 | 地图定位选择器 |
+| --- | --- |
+| ![Radar](screenshot/Screenshot_20251113_023442.png) | ![Map](screenshot/Screenshot_20251113_031906.png) |
 
 ------
 
@@ -102,6 +124,9 @@ Guilin University of Electronic Technology is still there.
   and manual code entry.
 - **Toast & Notification Helpers** – Custom toast utility, localized messaging, and graceful error
   states.
+- **Unified Native TronClass 2.17.0 Shell** – Rebuilt Flutter 4-tab shell (Home, Courses, Notifications, Profile) integrating every Plus tool alongside native course workflows, live ongoing rollcall strip, announcement ticker, course filters, and notification category chips.
+- **Server-Driven Course Grid & 21 Native Sub-Pages** – Dynamically mirrors `GET /api/courses/:id/nav-setting` with official mobile allow-list filtering (hiding raw unsupported keys like `extension_app`). Includes native pages for chapters, bulletins, outline, members, courseware (with genuine `activities-read` sync + local batch testing report tool with retry), homework, exams, forums, unified interactions timeline, native voting/feedback/detail pages, rollcall records, questionnaires, live/recorded streams, correction books, in-class reports, groups, weighted scores, analytics, and performance.
+- **Native Avatar Upload via SAF** – Extends the existing `tronclass/storage_access` SAF channel with `openImage` (no extra plugins or storage permissions) and implements TronClass's two-step upload + `PUT /api/user/avatar` inside `ProfileEditPage`.
 
 ## About Device Identifiers
 
@@ -136,8 +161,15 @@ lib/
 │   ├── changke_client.dart     # 按「学校 + 账号」隔离的会话与 CookieJar
 │   ├── org_store.dart          # 当前选中的学校
 │   ├── user_agent.dart         # 每账号固定的设备标识与请求头
-│   └── backup/                 # 加密导入导出 + 系统 SAF 通道
-├── tronclass/         # 功能页面（雷达、二维码、数字签到、首页）
+│   └── backup/                 # 加密导入导出 + 系统 SAF 通道（含 openImage 选图）
+├── full/              # 统一原生畅课 2.17.0 壳层与 21 个业务子页面
+│   ├── config/                 # Plus 签到桥接与行为配置
+│   ├── data/                   # 畅课 API 服务层与防御性数据模型
+│   ├── engine/                 # 内置离线 JS 引擎兜底视图
+│   ├── pages/                  # 四大 Tab、课程导航矩阵、21 个子页面、个人资料与头像页
+│   ├── theme/                  # 对齐原版的配色与通用组件
+│   └── widgets/                # 富文本 HTML 渲染等组件
+├── tronclass/         # 功能页面（雷达、二维码、数字签到、历史记录）
 ├── utils/             # 坐标转换等工具
 └── webview/           # 带 Cookie 同步和验证码处理的 WebView 封装
 ```
