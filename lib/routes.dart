@@ -12,7 +12,6 @@ import 'package:tronclass/tronclass/qr_rollcalls/qr_rollcalls_page.dart';
 import 'package:tronclass/tronclass/radar_rollcalls/location_picker_page.dart';
 import 'package:tronclass/tronclass/radar_rollcalls/radar_rollcalls_page.dart';
 import 'package:tronclass/tronclass/rollcalls/rollcalls.dart';
-import 'package:tronclass/tronclass/tronclass.dart';
 import 'package:tronclass/webview/webview.dart';
 
 class AppRoute {
@@ -39,7 +38,7 @@ class AppRoute {
   static const String fullShellPage = '/full-shell';
 
   static final List<GetPage<dynamic>> routes = [
-    GetPage(name: tronClassPage, page: () => const TronClassPage()),
+    GetPage(name: tronClassPage, page: () => const TronFullShellPage()),
     GetPage(name: rollcallListPage, page: () => const RollcallListPage()),
     GetPage(
       name: numberRollcallsPage,

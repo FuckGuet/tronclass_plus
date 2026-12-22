@@ -235,27 +235,18 @@ class TronSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Row(
       children: [
         if (leading != null) ...[
           leading!,
           const SizedBox(width: 6),
-        ] else ...[
-          Container(
-            width: 3.5,
-            height: 15,
-            decoration: BoxDecoration(
-              color: TronColors.primary,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(width: 8),
         ],
         Expanded(
           child: Text(
             title,
             style: TextStyle(
-              fontSize: 15,
+              fontSize: 16,
               fontWeight: FontWeight.w600,
               color: TronTheme.titleColor(context),
             ),
@@ -264,25 +255,23 @@ class TronSectionHeader extends StatelessWidget {
         if (actionLabel != null && onAction != null)
           InkWell(
             onTap: onAction,
-            borderRadius: BorderRadius.circular(6),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    actionLabel!,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: TronColors.primary,
-                    ),
-                  ),
-                  const Icon(
-                    Icons.chevron_right,
-                    size: 16,
-                    color: TronColors.primary,
-                  ),
-                ],
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.16)
+                      : const Color(0xFFDADEE6),
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                actionLabel!,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: TronTheme.infoColor(context),
+                ),
               ),
             ),
           ),
@@ -387,6 +376,296 @@ class TronErrorView extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 仿原版畅课 `home-action__squareAction` 渐变主操作按钮（扫码 / 签到）。
+class TronGradientActionTile extends StatelessWidget {
+  const TronGradientActionTile({
+    super.key,
+    required this.gradient,
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.badgeText,
+  });
+
+  final LinearGradient gradient;
+  final Widget icon;
+  final String label;
+  final VoidCallback onTap;
+  final String? badgeText;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        children: [
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(8),
+              child: Ink(
+                height: 68,
+                decoration: BoxDecoration(
+                  gradient: gradient,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    icon,
+                    const SizedBox(width: 8),
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: -15,
+            left: -15,
+            child: IgnorePointer(
+              child: Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.white.withValues(alpha: 0.22),
+                      Colors.white.withValues(alpha: 0.0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: -15,
+            bottom: -15,
+            child: IgnorePointer(
+              child: Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.white.withValues(alpha: 0.45),
+                      Colors.white.withValues(alpha: 0.0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (badgeText != null && badgeText!.isNotEmpty)
+            Positioned(
+              top: 6,
+              right: 6,
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    badgeText!,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 仿原版畅课 `home-action__circleAction` 圆形渐变快捷入口。
+class TronCircleActionItem extends StatelessWidget {
+  const TronCircleActionItem({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.gradient,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final LinearGradient gradient;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipOval(
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Container(
+                      decoration: BoxDecoration(
+                        gradient: gradient,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    Positioned(
+                      right: 18,
+                      bottom: 24,
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Colors.white.withValues(alpha: 0.24),
+                              Colors.white.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 20,
+                      top: 26,
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Colors.white.withValues(alpha: 0.36),
+                              Colors.white.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Icon(icon, color: Colors.white, size: 22),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: TronTheme.subtitleColor(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 课程封面：优先加载真实网络封面，回退至原版畅课默认封面图，再回退渐变占位。
+class TronCourseCover extends StatelessWidget {
+  const TronCourseCover({
+    super.key,
+    required this.courseId,
+    required this.coverUrl,
+    this.width,
+    this.height,
+    this.borderRadius = BorderRadius.zero,
+  });
+
+  final int courseId;
+  final String coverUrl;
+  final double? width;
+  final double? height;
+  final BorderRadius borderRadius;
+
+  Widget _buildGradientFallback() {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        gradient: TronColors.courseGradientFor(courseId),
+      ),
+      alignment: Alignment.center,
+      child: const Icon(
+        Icons.menu_book_rounded,
+        color: Colors.white,
+        size: 28,
+      ),
+    );
+  }
+
+  Widget _buildAssetFallback(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final assetPath = isDark
+        ? 'assets/tronclass_web/img/course-cover-dark.3667a516.png'
+        : 'assets/tronclass_web/img/course-cover-light.deb6fec5.png';
+    return Image.asset(
+      assetPath,
+      width: width,
+      height: height,
+      fit: BoxFit.cover,
+      errorBuilder: (_, __, ___) => _buildGradientFallback(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final content = coverUrl.startsWith('http')
+        ? Image.network(
+            coverUrl,
+            width: width,
+            height: height,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => _buildAssetFallback(context),
+          )
+        : _buildAssetFallback(context);
+
+    if (borderRadius == BorderRadius.zero) {
+      return SizedBox(width: width, height: height, child: content);
+    }
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: SizedBox(width: width, height: height, child: content),
     );
   }
 }

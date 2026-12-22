@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tronclass/common/toast.dart';
+import 'package:tronclass/data/backup/backup_actions.dart';
 import 'package:tronclass/full/config/full_mode_config.dart';
 import 'package:tronclass/full/engine/tron_local_asset_server.dart';
 import 'package:tronclass/full/engine/tron_local_engine_page.dart';
 import 'package:tronclass/full/pages/bulletins_page.dart';
 import 'package:tronclass/full/pages/full_shell_controller.dart';
+import 'package:tronclass/full/pages/profile_edit_page.dart';
 import 'package:tronclass/full/pages/timetable_page.dart';
 import 'package:tronclass/full/pages/todo_list_page.dart';
 import 'package:tronclass/full/theme/tron_theme.dart';
 import 'package:tronclass/routes.dart';
 
+/// 仿原版畅课 `474.*.css` 个人中心，无边框分组列表，集中承载 Plus 全功能入口。
 class FullProfileTab extends StatelessWidget {
   const FullProfileTab({super.key, required this.controller});
 
@@ -19,291 +22,456 @@ class FullProfileTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final topPad = MediaQuery.paddingOf(context).top;
-    return Obx(() {
-      final profile = controller.profile.value;
-      return ListView(
-        padding: EdgeInsets.zero,
-        children: [
-          Container(
-            padding: EdgeInsets.fromLTRB(20, topPad + 24, 20, 26),
-            decoration: const BoxDecoration(
-              gradient: TronColors.primaryGradient,
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 30,
-                  backgroundColor: Colors.white.withValues(alpha: 0.25),
-                  backgroundImage: (profile?.avatarUrl.startsWith('http') ?? false)
-                      ? NetworkImage(profile!.avatarUrl)
-                      : null,
-                  child: (profile?.avatarUrl.startsWith('http') ?? false)
-                      ? null
-                      : const Icon(Icons.person, color: Colors.white, size: 32),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        controller.displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 19,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        [
-                          if (profile?.userNo.isNotEmpty ?? false) profile!.userNo,
-                          if (profile?.departmentName.isNotEmpty ?? false)
-                            profile!.departmentName,
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.9),
-                          fontSize: 13,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        controller.orgName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.8),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final gapColor = isDark ? TronColors.pageBgDark : TronColors.pageBgLight;
+
+    return Scaffold(
+      backgroundColor: gapColor,
+      body: Obx(() {
+        final loggedIn = controller.isLoggedIn.value;
+        final profile = controller.profile.value;
+        final avatarVer = controller.avatarVersion.value;
+        final rawAvatar = profile?.avatarUrl ?? '';
+        final avatarUrl = rawAvatar.startsWith('http')
+            ? (rawAvatar.contains('?')
+                  ? '$rawAvatar&_v=$avatarVer'
+                  : '$rawAvatar?_v=$avatarVer')
+            : '';
+        final meta = [
+          if (profile?.userNo.isNotEmpty ?? false) profile!.userNo,
+          if (profile?.departmentName.isNotEmpty ?? false)
+            profile!.departmentName,
+        ].join(' · ');
+
+        return ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            // 原版风格渐变头部：左大字姓名 + 学号/院系/学校，右白边圆头像（点击进入资料与头像页）
+            GestureDetector(
+              onTap: loggedIn
+                  ? () => Get.to(() => ProfileEditPage(controller: controller))
+                  : controller.openLogin,
+              child: Container(
+                padding: EdgeInsets.fromLTRB(22, topPad + 28, 22, 44),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Color(0xFF00BBBD), Color(0xFF0EB0D4)],
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
                   ),
                 ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                TronCard(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      _MenuRow(
-                        icon: Icons.calendar_month_outlined,
-                        title: '我的课表',
-                        onTap: () => Get.to(() => TimetablePage(api: controller.api)),
-                      ),
-                      const Divider(height: 1, indent: 52),
-                      _MenuRow(
-                        icon: Icons.check_circle_outline,
-                        title: '我的待办',
-                        onTap: () => Get.to(() => TodoListPage(api: controller.api)),
-                      ),
-                      const Divider(height: 1, indent: 52),
-                      _MenuRow(
-                        icon: Icons.campaign_outlined,
-                        title: '学校公告',
-                        onTap: () =>
-                            Get.to(() => OrgBulletinsPage(api: controller.api)),
-                      ),
-                      const Divider(height: 1, indent: 52),
-                      _MenuRow(
-                        icon: Icons.person_outline,
-                        title: '修改个人资料',
-                        onTap: () => _showEditProfileDialog(context),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                TronCard(
-                  padding: EdgeInsets.zero,
-                  child: Column(
-                    children: [
-                      _MenuRow(
-                        icon: Icons.switch_account_outlined,
-                        title: '切换账号',
-                        subtitle: '切换后自动同步完整版数据',
-                        onTap: () async {
-                          await Get.toNamed(AppRoute.accountManagerPage);
-                          await controller.ensureSyncedWithCurrentAccount(
-                            forceReload: true,
-                          );
-                        },
-                      ),
-                      const Divider(height: 1, indent: 52),
-                      _MenuRow(
-                        icon: Icons.widgets_outlined,
-                        title: '打开内置畅课原版视图',
-                        subtitle: '使用本地内置 JS 引擎渲染，不跳外网',
-                        onTap: () => TronLocalEnginePage.open(
-                          route: '/home',
-                          title: '内置畅课引擎',
-                        ),
-                      ),
-                      const Divider(height: 1, indent: 52),
-                      _MenuRow(
-                        icon: Icons.cleaning_services_outlined,
-                        title: '重置本地引擎缓存',
-                        onTap: () {
-                          TronLocalAssetServer.instance.invalidateAccountSession();
-                          toastSuccess0('已重置本地引擎会话缓存');
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                TronCard(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(
-                        Icons.info_outline,
-                        color: TronColors.primary,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              FullModeConfig.buildVariantLabel,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: TronTheme.titleColor(context),
-                              ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            loggedIn ? controller.displayName : '点击登录畅课',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 25,
+                              fontWeight: FontWeight.w600,
                             ),
+                          ),
+                          if (meta.isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Text(
-                              FullModeConfig.buildVariantDescription,
+                              meta,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 12,
-                                color: TronTheme.infoColor(context),
-                                height: 1.4,
+                                color: Colors.white.withValues(alpha: 0.88),
+                                fontSize: 13,
                               ),
                             ),
                           ],
-                        ),
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Text(
+                              controller.orgName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.tonalIcon(
-                    onPressed: () => Get.back(),
-                    icon: const Icon(Icons.qr_code_scanner),
-                    label: const Text('返回 TronClass Plus 签到主页'),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      backgroundColor: TronColors.primary.withValues(alpha: 0.12),
-                      foregroundColor: TronColors.primary,
                     ),
-                  ),
+                    const SizedBox(width: 14),
+                    Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: CircleAvatar(
+                        radius: 28,
+                        backgroundColor: Colors.white,
+                        backgroundImage: avatarUrl.isNotEmpty
+                            ? NetworkImage(avatarUrl)
+                            : null,
+                        child: avatarUrl.isNotEmpty
+                            ? null
+                            : const Icon(
+                                Icons.person_rounded,
+                                color: TronColors.primary,
+                                size: 32,
+                              ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-        ],
-      );
-    });
-  }
-
-  Future<void> _showEditProfileDialog(BuildContext context) async {
-    final p = controller.profile.value;
-    final nameCtrl = TextEditingController(text: p?.name ?? '');
-    final emailCtrl = TextEditingController(text: p?.email ?? '');
-    final mobileCtrl = TextEditingController(text: p?.mobilePhone ?? '');
-
-    final save = await Get.dialog<bool>(
-      AlertDialog(
-        title: const Text('修改个人资料'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: '姓名'),
-            ),
-            TextField(
-              controller: emailCtrl,
-              decoration: const InputDecoration(labelText: '邮箱'),
-            ),
-            TextField(
-              controller: mobileCtrl,
-              decoration: const InputDecoration(labelText: '手机号'),
+            // 叠层圆角分组列表（与原版 profile__list-content 一致）
+            Transform.translate(
+              offset: const Offset(0, -18),
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(16),
+                ),
+                child: Column(
+                  children: [
+                    // Group 1 — TronClass Plus 核心增强功能
+                    _ProfileGroup(
+                      children: [
+                        _ProfileRow(
+                          icon: Icons.how_to_reg_outlined,
+                          iconColor: TronColors.apple,
+                          title: '在线签到',
+                          subtitle: '雷达地图选点 · 数字签到',
+                          onTap: () => FullModeConfig.openPlusRollcall(),
+                        ),
+                        _ProfileRow(
+                          icon: Icons.qr_code_scanner_rounded,
+                          iconColor: TronColors.primary,
+                          title: '扫码签到',
+                          subtitle: '相机 / 相册二维码秒签',
+                          onTap: () =>
+                              FullModeConfig.openPlusRollcall(qr: true),
+                        ),
+                        _ProfileRow(
+                          icon: Icons.history_rounded,
+                          iconColor: TronColors.sky,
+                          title: '本地签到记录',
+                          onTap: () =>
+                              Get.toNamed(AppRoute.rollcallHistoryPage),
+                        ),
+                        _ProfileRow(
+                          icon: Icons.switch_account_outlined,
+                          iconColor: TronColors.purple,
+                          title: '管理与切换账号',
+                          trailingText: loggedIn
+                              ? controller.loginMethodLabel
+                              : '未登录',
+                          onTap: controller.openAccountManager,
+                        ),
+                        _ProfileRow(
+                          icon: Icons.backup_outlined,
+                          iconColor: TronColors.warning,
+                          title: '数据备份与恢复',
+                          onTap: () => _showBackupSheet(context),
+                        ),
+                      ],
+                    ),
+                    Container(height: 10, color: gapColor),
+                    // Group 2 — 学习与个人
+                    _ProfileGroup(
+                      children: [
+                        _ProfileRow(
+                          icon: Icons.calendar_month_outlined,
+                          title: '我的课表',
+                          onTap: () async {
+                            if (await controller.ensureLoggedIn()) {
+                              Get.to(() => TimetablePage(api: controller.api));
+                            }
+                          },
+                        ),
+                        _ProfileRow(
+                          icon: Icons.check_circle_outline,
+                          title: '我的待办',
+                          onTap: () async {
+                            if (await controller.ensureLoggedIn()) {
+                              Get.to(() => TodoListPage(api: controller.api));
+                            }
+                          },
+                        ),
+                        _ProfileRow(
+                          icon: Icons.campaign_outlined,
+                          title: '学校公告',
+                          onTap: () async {
+                            if (await controller.ensureLoggedIn()) {
+                              Get.to(
+                                () => OrgBulletinsPage(api: controller.api),
+                              );
+                            }
+                          },
+                        ),
+                        _ProfileRow(
+                          icon: Icons.badge_outlined,
+                          title: '个人资料与头像',
+                          subtitle: '更换头像、姓名、邮箱、手机号',
+                          onTap: () async {
+                            if (await controller.ensureLoggedIn()) {
+                              Get.to(
+                                () => ProfileEditPage(controller: controller),
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                    Container(height: 10, color: gapColor),
+                    // Group 3 — 账号与兜底视图
+                    _ProfileGroup(
+                      children: [
+                        _ProfileRow(
+                          icon: Icons.widgets_outlined,
+                          title: '原版网页视图兜底',
+                          subtitle: '仅在特殊互动页需要时使用',
+                          onTap: () async {
+                            if (await controller.ensureLoggedIn()) {
+                              TronLocalEnginePage.open(
+                                route: '/home',
+                                title: '原版网页视图',
+                              );
+                            }
+                          },
+                        ),
+                        _ProfileRow(
+                          icon: Icons.cleaning_services_outlined,
+                          title: '重置本地引擎缓存',
+                          onTap: () {
+                            TronLocalAssetServer.instance
+                                .invalidateAccountSession();
+                            toastSuccess0('已重置本地引擎会话缓存');
+                          },
+                        ),
+                        if (loggedIn)
+                          _ProfileRow(
+                            icon: Icons.logout_rounded,
+                            iconColor: TronColors.danger,
+                            title: '退出当前账号',
+                            titleColor: TronColors.danger,
+                            onTap: () => _confirmLogout(context),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 28),
+                    const Text(
+                      'TronClass Plus 1.7.1',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: TronColors.placeholder,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+                ),
+              ),
             ),
           ],
+        );
+      }),
+    );
+  }
+
+  Future<void> _showBackupSheet(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: TronTheme.cardColor(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(
+                  Icons.upload_file_outlined,
+                  color: TronColors.primary,
+                ),
+                title: const Text('导出加密备份'),
+                subtitle: const Text('打包所有账号、登录态与本地记录'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await BackupActions.export();
+                },
+              ),
+              const Divider(height: 1, indent: 56),
+              ListTile(
+                leading: const Icon(
+                  Icons.download_outlined,
+                  color: TronColors.sky,
+                ),
+                title: const Text('导入加密备份'),
+                subtitle: const Text('恢复后自动刷新账号与课程数据'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  await BackupActions.import();
+                  await controller.ensureSyncedWithCurrentAccount(
+                    forceReload: true,
+                  );
+                },
+              ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+
+  Future<void> _confirmLogout(BuildContext context) async {
+    final confirmed = await Get.dialog<bool>(
+      AlertDialog(
+        title: const Text('退出当前账号'),
+        content: const Text('只会清除当前会话，账号本身仍保留在「管理与切换账号」列表中。'),
         actions: [
-          TextButton(onPressed: () => Get.back(result: false), child: const Text('取消')),
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text('取消'),
+          ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: TronColors.primary),
+            style: FilledButton.styleFrom(
+              backgroundColor: TronColors.danger,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Get.back(result: true),
-            child: const Text('保存'),
+            child: const Text('退出'),
           ),
         ],
       ),
     );
-    if (save != true) return;
-    try {
-      if (nameCtrl.text.trim() != (p?.name ?? '') && nameCtrl.text.trim().isNotEmpty) {
-        await controller.api.updateProfileName(nameCtrl.text.trim());
-      }
-      if (emailCtrl.text.trim() != (p?.email ?? '')) {
-        await controller.api.updateProfileEmail(emailCtrl.text.trim());
-      }
-      if (mobileCtrl.text.trim() != (p?.mobilePhone ?? '')) {
-        await controller.api.updateProfileMobile(mobileCtrl.text.trim());
-      }
-      await controller.loadHome();
-      toastSuccess0('资料已更新');
-    } catch (e) {
-      toastFailure0('更新失败：$e');
-    }
+    if (confirmed != true) return;
+    await controller.logoutCurrent();
+    toastSuccess0('已退出当前账号');
   }
 }
 
-class _MenuRow extends StatelessWidget {
-  const _MenuRow({
+class _ProfileGroup extends StatelessWidget {
+  const _ProfileGroup({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      items.add(children[i]);
+      if (i != children.length - 1) {
+        items.add(
+          Divider(
+            height: 1,
+            indent: 54,
+            color: TronTheme.borderColor(context),
+          ),
+        );
+      }
+    }
+    return Container(
+      color: TronTheme.cardColor(context),
+      child: Column(children: items),
+    );
+  }
+}
+
+class _ProfileRow extends StatelessWidget {
+  const _ProfileRow({
     required this.icon,
     required this.title,
     this.subtitle,
+    this.trailingText,
+    this.iconColor,
+    this.titleColor,
     required this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String? subtitle;
+  final String? trailingText;
+  final Color? iconColor;
+  final Color? titleColor;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      leading: Icon(icon, color: TronColors.primary),
-      title: Text(
-        title,
-        style: TextStyle(fontSize: 14, color: TronTheme.titleColor(context)),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 50),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 22,
+                color: iconColor ?? TronTheme.titleColor(context),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        color: titleColor ?? TronTheme.titleColor(context),
+                      ),
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 1),
+                      Text(
+                        subtitle!,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: TronTheme.infoColor(context),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (trailingText != null && trailingText!.isNotEmpty) ...[
+                Text(
+                  trailingText!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: TronTheme.infoColor(context),
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: TronColors.placeholder,
+              ),
+            ],
+          ),
+        ),
       ),
-      subtitle: subtitle == null
-          ? null
-          : Text(
-              subtitle!,
-              style: TextStyle(fontSize: 12, color: TronTheme.infoColor(context)),
-            ),
-      trailing: const Icon(Icons.chevron_right, color: TronColors.placeholder),
-      onTap: onTap,
     );
   }
 }

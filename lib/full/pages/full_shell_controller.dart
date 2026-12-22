@@ -6,16 +6,26 @@ import 'package:tronclass/data/service/tronclass.dart';
 import 'package:tronclass/full/data/tron_full_api_service.dart';
 import 'package:tronclass/full/data/tron_full_models.dart';
 import 'package:tronclass/full/engine/tron_local_asset_server.dart';
+import 'package:tronclass/routes.dart';
 
-/// 完整功能外壳控制器：严格绑定当前 `AppOrg + ChangkeClient` 账号。
-/// 当用户在 `tronclass_plus` 切换账号后再次进入或返回完整功能，会自动清空旧状态并重新拉取。
+/// 统一主外壳控制器：严格绑定当前 `AppOrg + ChangkeClient` 账号。
+/// 当未登录时不发任何网络请求；切换账号或重新登录后自动清空旧状态并拉取新数据。
 class FullShellController extends GetxController {
-  FullShellController({TronFullApiService? api})
-    : api = api ?? TronFullApiService();
+  FullShellController({
+    TronFullApiService? api,
+    bool Function()? isLoggedInProvider,
+  }) : api = api ?? TronFullApiService(),
+       _isLoggedInProvider =
+           isLoggedInProvider ?? (() => ChangkeClient.instance.isLoggedIn);
 
   final TronFullApiService api;
+  final bool Function() _isLoggedInProvider;
 
   final tabIndex = 0.obs;
+  final isLoggedIn = false.obs;
+  final ongoingRollcallCount = 0.obs;
+  final greeting = '你好'.obs;
+
   final isLoadingHome = false.obs;
   final isLoadingCourses = false.obs;
   final isLoadingNotifications = false.obs;
@@ -25,6 +35,7 @@ class FullShellController extends GetxController {
   final notificationsError = ''.obs;
 
   final profile = Rxn<TronUserProfile>();
+  final avatarVersion = 0.obs;
   final recentCourses = <TronCourse>[].obs;
   final todos = <TronTodoItem>[].obs;
   final orgBulletins = <TronBulletin>[].obs;
@@ -48,6 +59,13 @@ class FullShellController extends GetxController {
 
   String get orgName => AppOrg.current.orgName;
 
+  String get loginMethodLabel {
+    if (Get.isRegistered<AuthController>()) {
+      return Get.find<AuthController>().loginMethodLabel.value;
+    }
+    return '';
+  }
+
   String get displayName {
     final p = profile.value;
     if (p != null && p.name.isNotEmpty) return p.name;
@@ -55,7 +73,8 @@ class FullShellController extends GetxController {
       final label = Get.find<AuthController>().accountLabel.value;
       if (label.isNotEmpty) return label;
     }
-    return ChangkeClient.instance.username;
+    final user = ChangkeClient.instance.username;
+    return user.isNotEmpty ? user : '未登录';
   }
 
   List<TronCourse> get filteredCourses {
@@ -79,11 +98,43 @@ class FullShellController extends GetxController {
   @override
   void onInit() {
     super.onInit();
+    _updateGreeting();
     ensureSyncedWithCurrentAccount(forceReload: true);
   }
 
-  /// 检查当前活跃账号是否发生变化；若变化则彻底清空旧账号数据并重建会话状态。
-  Future<void> ensureSyncedWithCurrentAccount({bool forceReload = false}) async {
+  void _updateGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour >= 6 && hour < 12) {
+      greeting.value = '早上好，今天也是充满活力的一天！';
+    } else if (hour >= 12 && hour < 18) {
+      greeting.value = '下午好，保持充实的一天！';
+    } else if (hour >= 18 && hour < 24) {
+      greeting.value = '晚上好，放松一下吧！';
+    } else {
+      greeting.value = '夜深了，请注意休息';
+    }
+  }
+
+  void _syncAuthController() {
+    final auth = Get.isRegistered<AuthController>()
+        ? Get.find<AuthController>()
+        : Get.put(AuthController());
+    auth.refreshState();
+    isLoggedIn.value = _isLoggedInProvider();
+  }
+
+  /// 检查当前活跃账号是否发生变化；未登录时不发起网络请求；变化则清空旧状态并重建会话。
+  Future<void> ensureSyncedWithCurrentAccount({
+    bool forceReload = false,
+  }) async {
+    _updateGreeting();
+    _syncAuthController();
+    if (!isLoggedIn.value) {
+      _clearAccountState();
+      _boundAccountKey = '';
+      return;
+    }
+
     final key = currentAccountKey;
     final switched = _boundAccountKey != key;
     if (!switched && !forceReload) return;
@@ -102,11 +153,47 @@ class FullShellController extends GetxController {
     await loadNotifications();
   }
 
+  Future<bool> ensureLoggedIn() async {
+    _syncAuthController();
+    if (isLoggedIn.value) return true;
+    final result = await Get.toNamed(AppRoute.loginPage);
+    _syncAuthController();
+    if (result == true || isLoggedIn.value) {
+      await ensureSyncedWithCurrentAccount(forceReload: true);
+    }
+    return isLoggedIn.value;
+  }
+
+  Future<void> openLogin() async {
+    final result = await Get.toNamed(AppRoute.loginPage);
+    _syncAuthController();
+    if (result == true || isLoggedIn.value) {
+      await ensureSyncedWithCurrentAccount(forceReload: true);
+    }
+  }
+
+  Future<void> openAccountManager() async {
+    await Get.toNamed(AppRoute.accountManagerPage);
+    _syncAuthController();
+    await ensureSyncedWithCurrentAccount(forceReload: true);
+  }
+
+  Future<void> logoutCurrent() async {
+    if (Get.isRegistered<AuthController>()) {
+      Get.find<AuthController>().logout();
+    } else {
+      ChangkeClient.instance.logout();
+    }
+    TronLocalAssetServer.instance.invalidateAccountSession();
+    await ensureSyncedWithCurrentAccount(forceReload: true);
+  }
+
   void _clearAccountState() {
     authExpired.value = false;
     homeError.value = '';
     coursesError.value = '';
     notificationsError.value = '';
+    ongoingRollcallCount.value = 0;
     profile.value = null;
     recentCourses.clear();
     todos.clear();
@@ -123,6 +210,7 @@ class FullShellController extends GetxController {
   }
 
   Future<void> loadHome() async {
+    if (!isLoggedIn.value) return;
     isLoadingHome.value = true;
     homeError.value = '';
     authExpired.value = false;
@@ -138,6 +226,7 @@ class FullShellController extends GetxController {
           return <TronTodoItem>[];
         }),
         api.getOrgBulletins().catchError((_) => <TronBulletin>[]),
+        api.getOngoingRollcallCount().catchError((_) => 0),
       ]);
 
       final p = results[0] as TronUserProfile?;
@@ -148,9 +237,10 @@ class FullShellController extends GetxController {
       recentCourses.assignAll(results[1] as List<TronCourse>);
       todos.assignAll(results[2] as List<TronTodoItem>);
       orgBulletins.assignAll(results[3] as List<TronBulletin>);
+      ongoingRollcallCount.value = results[4] as int;
     } on TronClassAuthExpiredException {
       authExpired.value = true;
-      homeError.value = '当前账号登录已过期，请返回切换或重新登录';
+      homeError.value = '当前账号登录已过期，请切换账号或重新登录';
     } catch (e) {
       homeError.value = '加载首页数据失败：$e';
     } finally {
@@ -159,6 +249,7 @@ class FullShellController extends GetxController {
   }
 
   Future<void> loadFilters() async {
+    if (!isLoggedIn.value) return;
     try {
       final results = await Future.wait([
         api.getAcademicYears(),
@@ -170,6 +261,7 @@ class FullShellController extends GetxController {
   }
 
   Future<void> loadCourses() async {
+    if (!isLoggedIn.value) return;
     isLoadingCourses.value = true;
     coursesError.value = '';
     try {
@@ -193,6 +285,7 @@ class FullShellController extends GetxController {
   }
 
   Future<void> loadNotifications() async {
+    if (!isLoggedIn.value) return;
     final userId = profile.value?.id;
     if (userId == null || userId <= 0) {
       try {
@@ -230,6 +323,7 @@ class FullShellController extends GetxController {
   }
 
   Future<void> markAllNotificationsRead() async {
+    if (!isLoggedIn.value) return;
     final uid = profile.value?.id ?? 0;
     if (uid <= 0) return;
     final ok = await api.markNotificationsRead(uid);

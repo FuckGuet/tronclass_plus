@@ -7,7 +7,8 @@ import 'package:tronclass/full/pages/notifications_tab.dart';
 import 'package:tronclass/full/pages/profile_tab.dart';
 import 'package:tronclass/full/theme/tron_theme.dart';
 
-/// 畅课完整功能外壳页（4 Tab：首页 / 课程 / 通知 / 我的）。
+/// 仿原版畅课 2.17.0 的统一主外壳（4 Tab：首页 / 课程 / 通知 / 我的），
+/// 并无缝集成 TronClass Plus 全部增强能力（扫码、雷达/数字签到、多账号、历史、备份）。
 class TronFullShellPage extends StatefulWidget {
   const TronFullShellPage({super.key});
 
@@ -31,61 +32,189 @@ class _TronFullShellPageState extends State<TronFullShellPage> {
   Widget build(BuildContext context) {
     return Theme(
       data: TronTheme.build(context),
-      child: Scaffold(
-        body: Obx(
-          () => IndexedStack(
-            index: _controller.tabIndex.value,
+      child: Obx(() {
+        final currentIndex = _controller.tabIndex.value;
+        final unread = _controller.unreadCount.value;
+        return PopScope(
+          canPop: currentIndex == 0,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && currentIndex != 0) {
+              _controller.tabIndex.value = 0;
+            }
+          },
+          child: Scaffold(
+            body: IndexedStack(
+              index: currentIndex,
+              children: [
+                FullHomeTab(controller: _controller),
+                FullCoursesTab(controller: _controller),
+                FullNotificationsTab(controller: _controller),
+                FullProfileTab(controller: _controller),
+              ],
+            ),
+            bottomNavigationBar: _TronBottomTabBar(
+              currentIndex: currentIndex,
+              unreadCount: unread,
+              onTap: (i) {
+                _controller.tabIndex.value = i;
+                if (i == 2 &&
+                    _controller.isLoggedIn.value &&
+                    _controller.notifications.isEmpty) {
+                  _controller.loadNotifications();
+                }
+              },
+            ),
+          ),
+        );
+      }),
+    );
+  }
+}
+
+/// 仿原版 `index__tab-bar-eTpFA` 底部导航栏（高 58dp、柔和上阴影、#00BBBD 选中态）。
+class _TronBottomTabBar extends StatelessWidget {
+  const _TronBottomTabBar({
+    required this.currentIndex,
+    required this.unreadCount,
+    required this.onTap,
+  });
+
+  final int currentIndex;
+  final int unreadCount;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: TronTheme.cardColor(context),
+        border: isDark
+            ? Border(
+                top: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+              )
+            : null,
+        boxShadow: isDark
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x0D000000),
+                  blurRadius: 18,
+                  offset: Offset(0, -4),
+                ),
+              ],
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 58,
+          child: Row(
             children: [
-              FullHomeTab(controller: _controller),
-              FullCoursesTab(controller: _controller),
-              FullNotificationsTab(controller: _controller),
-              FullProfileTab(controller: _controller),
+              _TronTabItem(
+                icon: Icons.home_outlined,
+                selectedIcon: Icons.home_rounded,
+                label: '首页',
+                selected: currentIndex == 0,
+                onTap: () => onTap(0),
+              ),
+              _TronTabItem(
+                icon: Icons.menu_book_outlined,
+                selectedIcon: Icons.menu_book_rounded,
+                label: '课程',
+                selected: currentIndex == 1,
+                onTap: () => onTap(1),
+              ),
+              _TronTabItem(
+                icon: Icons.notifications_outlined,
+                selectedIcon: Icons.notifications_rounded,
+                label: '通知',
+                selected: currentIndex == 2,
+                badgeCount: unreadCount,
+                onTap: () => onTap(2),
+              ),
+              _TronTabItem(
+                icon: Icons.person_outline,
+                selectedIcon: Icons.person_rounded,
+                label: '我的',
+                selected: currentIndex == 3,
+                onTap: () => onTap(3),
+              ),
             ],
           ),
         ),
-        bottomNavigationBar: Obx(() {
-          final unread = _controller.unreadCount.value;
-          return NavigationBar(
-            selectedIndex: _controller.tabIndex.value,
-            indicatorColor: TronColors.primary.withValues(alpha: 0.14),
-            onDestinationSelected: (i) {
-              _controller.tabIndex.value = i;
-              if (i == 2 && _controller.notifications.isEmpty) {
-                _controller.loadNotifications();
-              }
-            },
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home, color: TronColors.primary),
-                label: '首页',
+      ),
+    );
+  }
+}
+
+class _TronTabItem extends StatelessWidget {
+  const _TronTabItem({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.badgeCount = 0,
+  });
+
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final int badgeCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? TronColors.primary : TronColors.placeholder;
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(selected ? selectedIcon : icon, size: 24, color: color),
+                if (badgeCount > 0)
+                  Positioned(
+                    top: -4,
+                    right: -10,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 16),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: TronColors.danger,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        badgeCount > 99 ? '99+' : '$badgeCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: color,
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.menu_book_outlined),
-                selectedIcon: Icon(Icons.menu_book, color: TronColors.primary),
-                label: '课程',
-              ),
-              NavigationDestination(
-                icon: Badge(
-                  isLabelVisible: unread > 0,
-                  label: Text(unread > 99 ? '99+' : '$unread'),
-                  child: const Icon(Icons.notifications_outlined),
-                ),
-                selectedIcon: Badge(
-                  isLabelVisible: unread > 0,
-                  label: Text(unread > 99 ? '99+' : '$unread'),
-                  child: const Icon(Icons.notifications, color: TronColors.primary),
-                ),
-                label: '通知',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.person_outline),
-                selectedIcon: Icon(Icons.person, color: TronColors.primary),
-                label: '我的',
-              ),
-            ],
-          );
-        }),
+            ),
+          ],
+        ),
       ),
     );
   }

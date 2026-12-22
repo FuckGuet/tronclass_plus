@@ -17,15 +17,38 @@ class FullNotificationsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final categories = const ['all', '公告', '作业', '测验', '讨论', '直播', '成绩', '通知'];
+    final categories = const [
+      'all',
+      '签到',
+      '公告',
+      '作业',
+      '测验',
+      '讨论',
+      '直播',
+      '成绩',
+      '通知',
+    ];
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('通知中心'),
+        title: const Text('通知'),
         automaticallyImplyLeading: false,
         actions: [
+          IconButton(
+            tooltip: '学校公告',
+            icon: const Icon(Icons.campaign_outlined),
+            onPressed: () async {
+              if (await controller.ensureLoggedIn()) {
+                Get.to(() => OrgBulletinsPage(api: controller.api));
+              }
+            },
+          ),
           TextButton(
             onPressed: () async {
+              if (!controller.isLoggedIn.value) {
+                await controller.openLogin();
+                return;
+              }
               await controller.markAllNotificationsRead();
               toastSuccess0('已标记全部已读');
             },
@@ -36,92 +59,107 @@ class FullNotificationsTab extends StatelessWidget {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          Container(
-            color: TronTheme.cardColor(context),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Obx(() {
-              final current = controller.notificationCategory.value;
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: categories.map((cat) {
-                    final selected = current == cat;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(cat == 'all' ? '全部' : cat),
-                        selected: selected,
-                        selectedColor: TronColors.primary.withValues(alpha: 0.16),
-                        labelStyle: TextStyle(
-                          fontSize: 12,
-                          color: selected
-                              ? TronColors.primary
-                              : TronTheme.subtitleColor(context),
-                        ),
-                        onSelected: (_) =>
-                            controller.notificationCategory.value = cat,
-                      ),
-                    );
-                  }).toList(),
-                ),
-              );
-            }),
-          ),
-          Expanded(
-            child: RefreshIndicator(
-              color: TronColors.primary,
-              onRefresh: () => controller.loadNotifications(),
+      body: Obx(() {
+        if (!controller.isLoggedIn.value) {
+          return TronEmptyView(
+            message: '登录后接收课程公告、作业、测验与签到通知',
+            icon: Icons.notifications_none_outlined,
+            actionLabel: '立即登录',
+            onAction: controller.openLogin,
+          );
+        }
+
+        return Column(
+          children: [
+            Container(
+              color: TronTheme.cardColor(context),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Obx(() {
-                if (controller.isLoadingNotifications.value &&
-                    controller.notifications.isEmpty) {
-                  return const Center(
-                    child: CircularProgressIndicator(color: TronColors.primary),
-                  );
-                }
-                if (controller.notificationsError.value.isNotEmpty &&
-                    controller.notifications.isEmpty) {
-                  return ListView(
-                    children: [
-                      const SizedBox(height: 48),
-                      TronErrorView(
-                        message: controller.notificationsError.value,
-                        onRetry: () => controller.loadNotifications(),
-                      ),
-                    ],
-                  );
-                }
-                final list = controller.filteredNotifications;
-                if (list.isEmpty) {
-                  return ListView(
-                    children: [
-                      const SizedBox(height: 48),
-                      TronEmptyView(
-                        message: '暂无通知',
-                        icon: Icons.notifications_none_outlined,
-                        actionLabel: '查看学校公告',
-                        onAction: () => Get.to(
-                          () => OrgBulletinsPage(api: controller.api),
+                final current = controller.notificationCategory.value;
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: categories.map((cat) {
+                      final selected = current == cat;
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(cat == 'all' ? '全部' : cat),
+                          selected: selected,
+                          selectedColor: TronColors.primary.withValues(
+                            alpha: 0.16,
+                          ),
+                          labelStyle: TextStyle(
+                            fontSize: 12,
+                            color: selected
+                                ? TronColors.primary
+                                : TronTheme.subtitleColor(context),
+                          ),
+                          onSelected: (_) =>
+                              controller.notificationCategory.value = cat,
                         ),
-                      ),
-                    ],
-                  );
-                }
-                return ListView.separated(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: list.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) => _NotificationCard(
-                    item: list[index],
-                    onTap: () => _handleNotificationTap(list[index]),
+                      );
+                    }).toList(),
                   ),
                 );
               }),
             ),
-          ),
-        ],
-      ),
+            Expanded(
+              child: RefreshIndicator(
+                color: TronColors.primary,
+                onRefresh: () => controller.loadNotifications(),
+                child: Obx(() {
+                  if (controller.isLoadingNotifications.value &&
+                      controller.notifications.isEmpty) {
+                    return const Center(
+                      child: CircularProgressIndicator(
+                        color: TronColors.primary,
+                      ),
+                    );
+                  }
+                  if (controller.notificationsError.value.isNotEmpty &&
+                      controller.notifications.isEmpty) {
+                    return ListView(
+                      children: [
+                        const SizedBox(height: 48),
+                        TronErrorView(
+                          message: controller.notificationsError.value,
+                          onRetry: () => controller.loadNotifications(),
+                        ),
+                      ],
+                    );
+                  }
+                  final list = controller.filteredNotifications;
+                  if (list.isEmpty) {
+                    return ListView(
+                      children: [
+                        const SizedBox(height: 48),
+                        TronEmptyView(
+                          message: '暂无通知',
+                          icon: Icons.notifications_none_outlined,
+                          actionLabel: '查看学校公告',
+                          onAction: () => Get.to(
+                            () => OrgBulletinsPage(api: controller.api),
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return ListView.separated(
+                    padding: const EdgeInsets.all(16),
+                    itemCount: list.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) => _NotificationCard(
+                      item: list[index],
+                      onTap: () => _handleNotificationTap(list[index]),
+                    ),
+                  );
+                }),
+              ),
+            ),
+          ],
+        );
+      }),
     );
   }
 
@@ -131,36 +169,43 @@ class FullNotificationsTab extends StatelessWidget {
       category: item.categoryLabel,
     )) {
       if (FullModeConfig.isRollcallBridged) {
-        FullModeConfig.openPlusRollcall();
+        await FullModeConfig.openPlusRollcall();
       }
       return;
     }
 
     if (item.activityId != null && item.courseId != null) {
       try {
-        final activity = await controller.api.getActivityDetail(item.activityId!);
+        final activity =
+            await controller.api.getActivityDetail(item.activityId!);
         if (activity.type.toLowerCase() == 'homework') {
-          Get.to(() => HomeworkDetailPage(
-                api: controller.api,
-                activity: activity,
-                userId: controller.profile.value?.id ?? 0,
-              ));
+          Get.to(
+            () => HomeworkDetailPage(
+              api: controller.api,
+              activity: activity,
+              userId: controller.profile.value?.id ?? 0,
+            ),
+          );
         } else {
-          Get.to(() => ActivityDetailPage(api: controller.api, activity: activity));
+          Get.to(
+            () => ActivityDetailPage(api: controller.api, activity: activity),
+          );
         }
         return;
       } catch (_) {}
     }
 
     if (item.bulletinId != null) {
-      Get.to(() => BulletinDetailPage(
-            bulletin: TronBulletin(
-              id: item.bulletinId!,
-              title: item.title,
-              content: item.content,
-              createdAt: item.createdAt,
-            ),
-          ));
+      Get.to(
+        () => BulletinDetailPage(
+          bulletin: TronBulletin(
+            id: item.bulletinId!,
+            title: item.title,
+            content: item.content,
+            createdAt: item.createdAt,
+          ),
+        ),
+      );
     }
   }
 }
