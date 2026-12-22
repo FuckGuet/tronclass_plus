@@ -37,11 +37,10 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        // 只出 arm64。配合 gradle.properties 里的 disable-abi-filtering=true：
-        // 否则 Flutter gradle 插件会 clear 掉这里再塞回全部 ABI。
+        // 打包主流全架构 ABI（ARM 32/64 位真机 + x86_64 模拟器）。
         ndk {
             abiFilters.clear()
-            abiFilters.add("arm64-v8a")
+            abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86_64"))
         }
     }
 
