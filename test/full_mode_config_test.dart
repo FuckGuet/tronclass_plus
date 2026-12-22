@@ -47,7 +47,11 @@ void main() {
     expect(FullModeConfig.isRollcallUrlOrRoute('/api/my-courses'), isFalse);
   });
 
-  test('switches behavior flags between hide and bridge', () {
+  test('defaults to bridge behavior and switches cleanly between hide and bridge', () {
+    expect(FullModeConfig.behavior, FullModeRollcallBehavior.bridge);
+    expect(FullModeConfig.isRollcallBridged, isTrue);
+    expect(FullModeConfig.isRollcallHidden, isFalse);
+
     FullModeConfig.setBehaviorForTest(FullModeRollcallBehavior.hide);
     expect(FullModeConfig.isRollcallHidden, isTrue);
     expect(FullModeConfig.isRollcallBridged, isFalse);
