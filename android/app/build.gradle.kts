@@ -37,11 +37,7 @@ android {
         versionCode = flutter.versionCode
         versionName = flutter.versionName
 
-        // 打包主流全架构 ABI（ARM 32/64 位真机 + x86_64 模拟器）。
-        ndk {
-            abiFilters.clear()
-            abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86_64"))
-        }
+        // 由 Flutter 构建参数控制 ABI（支持 --split-per-abi 分包与默认全架构通用包）。
     }
 
     signingConfigs {
