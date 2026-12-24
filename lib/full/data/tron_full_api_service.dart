@@ -14,6 +14,13 @@ part 'api/profile_and_courses_api.dart';
 part 'api/modules_and_assessments_api.dart';
 part 'api/scores_and_interactions_api.dart';
 
+const String _myCoursesFields =
+    'id,name,second_name,course_code,department(id,name),grade(id,name),'
+    'klass(id,name),assistants(id),instructor_assistants(id),course_type,'
+    'cover,start_date,end_date,academic_year(id,name),semester(id,name),'
+    'credit,compulsory,archived,instructors(id,name,email,avatar_small_url),'
+    'course_attributes(teaching_class_name,data)';
+
 /// 畅课完整功能 API 服务层（基于 apk-c 逆向契约，直接复用 `ChangkeClient` 多账号会话）。
 abstract class _TronFullApiBase {
   _TronFullApiBase({Dio? dio, TronOrg? org}) : _dio = dio, _org = org;
@@ -37,13 +44,6 @@ abstract class _TronFullApiBase {
   }
 
   String _url(String path) => '$_apiBase$path';
-
-  static const String _myCoursesFields =
-      'id,name,second_name,course_code,department(id,name),grade(id,name),'
-      'klass(id,name),assistants(id),instructor_assistants(id),course_type,'
-      'cover,start_date,end_date,academic_year(id,name),semester(id,name),'
-      'credit,compulsory,archived,instructors(id,name,email,avatar_small_url),'
-      'course_attributes(teaching_class_name,data)';
 
   void _checkAuth(Response resp) {
     if (resp.statusCode == 401 || resp.statusCode == 403) {
