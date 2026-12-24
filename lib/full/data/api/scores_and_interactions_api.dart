@@ -1,6 +1,10 @@
 part of '../tron_full_api_service.dart';
 
-mixin _TronScoresAndInteractionsApi on _TronFullApiBase {
+mixin _TronScoresAndInteractionsApi
+    on
+        _TronFullApiBase,
+        _TronProfileAndCoursesApi,
+        _TronModulesAndAssessmentsApi {
   // ==================== Scores ====================
 
   Future<TronCourseScoreSummary> getCourseScoreSummary(int courseId) async {
