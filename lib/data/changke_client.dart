@@ -6,13 +6,13 @@ import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:dio_redirect_interceptor/dio_redirect_interceptor.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart';
+import 'package:tronclass/auth/saved_account_storage.dart';
 import 'package:tronclass/data/get_storage.dart';
 import 'package:tronclass/data/model/tron_org.dart';
 import 'package:tronclass/data/org_store.dart';
 import 'package:tronclass/data/service/login.dart';
 import 'package:tronclass/data/service/tronclass.dart';
 import 'package:tronclass/data/user_agent.dart';
-import 'package:tronclass/http/proxy/setup_http_proxy.dart';
 import 'package:tronclass/path.dart';
 
 typedef CaptchaRequester = Future<String> Function(Uint8List image);
@@ -268,6 +268,7 @@ class ChangkeClient {
     _currentUsername = null;
     AppOrg.clearCache();
     AppUserAgent.clearCache();
+    SavedAccountStorage.clearKeyCache();
 
     final savedUsername = getStorage.read<String>(
       GetStorageKeys.lastLoginUsername,

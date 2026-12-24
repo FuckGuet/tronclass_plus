@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:tronclass/common/toast.dart';
+import 'package:tronclass/data/changke_client.dart';
+import 'package:tronclass/data/org_store.dart';
+import 'package:tronclass/full/data/score_snapshot_storage.dart';
 import 'package:tronclass/full/data/tron_full_api_service.dart';
 import 'package:tronclass/full/data/tron_full_models.dart';
 import 'package:tronclass/full/theme/tron_theme.dart';
@@ -18,6 +21,7 @@ class _CourseScoreTabState extends State<CourseScoreTab> {
   bool _loading = false;
   String _error = '';
   TronCourseScoreSummary? _summary;
+  ScoreDiffResult _scoreDiff = ScoreDiffResult.empty;
 
   @override
   void initState() {
@@ -32,7 +36,19 @@ class _CourseScoreTabState extends State<CourseScoreTab> {
     });
     try {
       final s = await widget.api.getCourseScoreSummary(widget.courseId);
-      if (mounted) setState(() => _summary = s);
+      final accountKey =
+          '${AppOrg.current.orgKey}|${ChangkeClient.instance.username}';
+      final diff = await ScoreSnapshotStorage.compareAndSave(
+        accountKey,
+        widget.courseId,
+        s,
+      );
+      if (mounted) {
+        setState(() {
+          _summary = s;
+          _scoreDiff = diff;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -84,6 +100,41 @@ class _CourseScoreTabState extends State<CourseScoreTab> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (_scoreDiff.changedCount > 0) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: TronColors.primary.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: TronColors.primary.withValues(alpha: 0.35),
+                ),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.notifications_active_outlined,
+                    size: 18,
+                    color: TronColors.primary,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '发现 ${_scoreDiff.changedCount} 项新出或变动成绩：'
+                      '${_scoreDiff.changedTitles.take(3).join('、')}'
+                      '${_scoreDiff.changedTitles.length > 3 ? '等' : ''}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        color: TronColors.primary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(

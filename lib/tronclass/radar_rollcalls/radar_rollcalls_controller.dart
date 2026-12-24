@@ -98,7 +98,6 @@ class RadarRollcallsController extends GetxController {
       );
 
       final responseData = response.data;
-      final int? id = responseData?["id"];
       final String? status = responseData?["status"];
       final bool isSuccessful =
           response.statusCode == 200 && status == "on_call";
