@@ -83,8 +83,10 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-android-build-
 
-      - name: Build for Android
-        run: flutter build apk --release
+      - name: Build for Android (split-per-abi + universal)
+        run: |
+          flutter build apk --release --split-per-abi
+          flutter build apk --release
 
       - name: Install apksigner
         run: sudo apt-get update && sudo apt-get install -y apksigner
@@ -121,21 +123,28 @@ jobs:
               "${file}"
           done
 
-      - name: Get apk info
-        id: apk-info
-        uses: hkusu/apk-info-action@v1
-        with:
-          apk-path: build/app/outputs/flutter-apk/app-release.apk
-
       - name: Rename Apk And Move Apk
         run: |
           mkdir -p build/app/outputs/my-release
-          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/my-release/tronclass-android-v${{ steps.apk-info.outputs.version-name }}.apk
+          ver="${{ env.PUBSPEC_VERSION }}"
+          if [ -f build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ]; then
+            cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "build/app/outputs/my-release/tronclass-android-v${ver}-arm64-v8a.apk"
+          fi
+          if [ -f build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ]; then
+            cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk "build/app/outputs/my-release/tronclass-android-v${ver}-armeabi-v7a.apk"
+          fi
+          if [ -f build/app/outputs/flutter-apk/app-x86_64-release.apk ]; then
+            cp build/app/outputs/flutter-apk/app-x86_64-release.apk "build/app/outputs/my-release/tronclass-android-v${ver}-x86_64.apk"
+          fi
+          if [ -f build/app/outputs/flutter-apk/app-release.apk ]; then
+            cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/my-release/tronclass-android-v${ver}-universal.apk"
+          fi
+          ls -lh build/app/outputs/my-release/
 
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: build/app/outputs/my-release/tronclass-android-v${{ steps.apk-info.outputs.version-name }}.apk
+          files: build/app/outputs/my-release/*.apk
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
