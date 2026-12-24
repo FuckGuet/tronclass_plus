@@ -58,6 +58,7 @@ class TronLocalAssetServer {
   TronUserProfile? _cachedProfile;
   String _hydratedAccountKey = '';
   int _sessionGeneration = 0;
+  bool _darkMode = false;
 
   bool get isRunning => _server != null;
   int? get port => _server?.port;
@@ -70,6 +71,10 @@ class TronLocalAssetServer {
 
   void setActiveProfile(TronUserProfile? profile) {
     _cachedProfile = profile;
+  }
+
+  void setDarkMode(bool value) {
+    _darkMode = value;
   }
 
   /// 切换账号或退出后调用，使下一次进入本地引擎时强制刷新注入态与缓存。
@@ -113,7 +118,14 @@ class TronLocalAssetServer {
   Future<void> _handleRequest(HttpRequest request) async {
     final response = request.response;
     try {
-      _setCorsHeaders(response);
+      final origin = request.headers.value('origin');
+      if (origin != null && origin.isNotEmpty && origin != baseUrl) {
+        response.statusCode = HttpStatus.forbidden;
+        response.write('Forbidden Origin');
+        await response.close();
+        return;
+      }
+      _setCorsHeaders(response, origin);
       if (request.method == 'OPTIONS') {
         response.statusCode = HttpStatus.noContent;
         await response.close();
@@ -170,8 +182,11 @@ class TronLocalAssetServer {
     }
   }
 
-  void _setCorsHeaders(HttpResponse response) {
-    response.headers.set('Access-Control-Allow-Origin', '*');
+  void _setCorsHeaders(HttpResponse response, String? origin) {
+    if (origin != null && origin == baseUrl) {
+      response.headers.set('Access-Control-Allow-Origin', baseUrl);
+      response.headers.set('Vary', 'Origin');
+    }
     response.headers.set(
       'Access-Control-Allow-Methods',
       'GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD',
@@ -444,7 +459,7 @@ window.APPRuntime.SUPER_APP_PLATFORM = "web";
         'yeeke': '$origin/__tc_api',
       },
       'settings': {
-        'darkMode': false,
+        'darkMode': _darkMode,
         'readLaunchSlides': ['done'],
         'dragablePositions': {},
         'preferredLanguage': 'zh-Hans',

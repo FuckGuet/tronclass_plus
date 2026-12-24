@@ -136,4 +136,68 @@ void main() {
       await server.stop();
     }
   });
+
+  test('blocks cross-origin requests and supports darkMode injection', () async {
+    final assets = <String, Uint8List>{
+      'assets/tronclass_web/index.html': Uint8List.fromList(
+        utf8.encode('<!doctype html><html><head></head><body>OK</body></html>'),
+      ),
+    };
+    const org = TronOrg(
+      id: 42,
+      orgName: '示例理工学院',
+      apiUrl: 'https://tc.example.edu.cn',
+      ntfUrl: 'https://tc.example.edu.cn/ntf',
+    );
+    final server = TronLocalAssetServer(
+      assetLoader: (path) async => assets[path],
+      dioProvider: () => Dio()
+        ..httpClientAdapter = _MockAdapter(
+          (_) => ResponseBody.fromString('{"ok":true}', 200),
+        ),
+      orgProvider: () => org,
+      sessionProvider: () => 'sid-xyz',
+      usernameProvider: () => '20260002',
+    );
+
+    final baseUrl = await server.ensureStarted();
+    final http = HttpClient();
+    try {
+      // 1. cross-origin request to bridge script is rejected
+      final evilBridgeReq = await http.getUrl(
+        Uri.parse('$baseUrl/tronclass-plus-bridge.js'),
+      );
+      evilBridgeReq.headers.set('Origin', 'https://evil.example.com');
+      final evilBridgeResp = await evilBridgeReq.close();
+      expect(evilBridgeResp.statusCode, HttpStatus.forbidden);
+      await evilBridgeResp.drain<void>();
+
+      // 2. cross-origin request to API proxy is rejected
+      final evilApiReq = await http.getUrl(
+        Uri.parse('$baseUrl/__tc_api/api/profile'),
+      );
+      evilApiReq.headers.set('Origin', 'https://evil.example.com');
+      final evilApiResp = await evilApiReq.close();
+      expect(evilApiResp.statusCode, HttpStatus.forbidden);
+      await evilApiResp.drain<void>();
+
+      // 3. same-origin request echoes exact baseUrl and reflects darkMode
+      server.setDarkMode(true);
+      final okReq = await http.getUrl(
+        Uri.parse('$baseUrl/tronclass-plus-bridge.js'),
+      );
+      okReq.headers.set('Origin', baseUrl);
+      final okResp = await okReq.close();
+      final okBody = await utf8.decodeStream(okResp);
+      expect(okResp.statusCode, HttpStatus.ok);
+      expect(
+        okResp.headers.value('access-control-allow-origin'),
+        baseUrl,
+      );
+      expect(okBody, contains('"darkMode":true'));
+    } finally {
+      http.close(force: true);
+      await server.stop();
+    }
+  });
 }

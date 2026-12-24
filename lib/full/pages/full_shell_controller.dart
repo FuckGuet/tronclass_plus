@@ -53,6 +53,10 @@ class FullShellController extends GetxController {
   final notificationCategory = 'all'.obs;
 
   String _boundAccountKey = '';
+  int _syncGeneration = 0;
+
+  bool _isStale(int gen, String expectedKey) =>
+      gen != _syncGeneration || currentAccountKey != expectedKey;
 
   String get currentAccountKey =>
       '${AppOrg.current.orgKey}|${ChangkeClient.instance.username}';
@@ -189,6 +193,10 @@ class FullShellController extends GetxController {
   }
 
   void _clearAccountState() {
+    _syncGeneration++;
+    isLoadingHome.value = false;
+    isLoadingCourses.value = false;
+    isLoadingNotifications.value = false;
     authExpired.value = false;
     homeError.value = '';
     coursesError.value = '';
@@ -211,6 +219,8 @@ class FullShellController extends GetxController {
 
   Future<void> loadHome() async {
     if (!isLoggedIn.value) return;
+    final gen = _syncGeneration;
+    final expectedKey = currentAccountKey;
     isLoadingHome.value = true;
     homeError.value = '';
     authExpired.value = false;
@@ -228,6 +238,7 @@ class FullShellController extends GetxController {
         api.getOrgBulletins().catchError((_) => <TronBulletin>[]),
         api.getOngoingRollcallCount().catchError((_) => 0),
       ]);
+      if (_isStale(gen, expectedKey)) return;
 
       final p = results[0] as TronUserProfile?;
       if (p != null) {
@@ -239,17 +250,23 @@ class FullShellController extends GetxController {
       orgBulletins.assignAll(results[3] as List<TronBulletin>);
       ongoingRollcallCount.value = results[4] as int;
     } on TronClassAuthExpiredException {
+      if (_isStale(gen, expectedKey)) return;
       authExpired.value = true;
       homeError.value = '当前账号登录已过期，请切换账号或重新登录';
     } catch (e) {
+      if (_isStale(gen, expectedKey)) return;
       homeError.value = '加载首页数据失败：$e';
     } finally {
-      isLoadingHome.value = false;
+      if (!_isStale(gen, expectedKey)) {
+        isLoadingHome.value = false;
+      }
     }
   }
 
   Future<void> recordCourseVisit(TronCourse course) async {
     if (course.id <= 0) return;
+    final gen = _syncGeneration;
+    final expectedKey = currentAccountKey;
     final existingIds = recentCourses.map((e) => e.id).toList();
     final updated = <TronCourse>[
       course,
@@ -262,9 +279,11 @@ class FullShellController extends GetxController {
       course.id,
       existingCourseIds: existingIds,
     );
+    if (_isStale(gen, expectedKey)) return;
     if (ok) {
       try {
         final serverList = await api.getRecentlyVisitedCourses();
+        if (_isStale(gen, expectedKey)) return;
         if (serverList.isNotEmpty) {
           recentCourses.assignAll(serverList);
         }
@@ -274,11 +293,14 @@ class FullShellController extends GetxController {
 
   Future<void> loadFilters() async {
     if (!isLoggedIn.value) return;
+    final gen = _syncGeneration;
+    final expectedKey = currentAccountKey;
     try {
       final results = await Future.wait([
         api.getAcademicYears(),
         api.getSemesters(),
       ]);
+      if (_isStale(gen, expectedKey)) return;
       academicYears.assignAll(results[0]);
       semesters.assignAll(results[1]);
     } catch (_) {}
@@ -286,6 +308,8 @@ class FullShellController extends GetxController {
 
   Future<void> loadCourses() async {
     if (!isLoggedIn.value) return;
+    final gen = _syncGeneration;
+    final expectedKey = currentAccountKey;
     isLoadingCourses.value = true;
     coursesError.value = '';
     try {
@@ -297,26 +321,35 @@ class FullShellController extends GetxController {
             ? [selectedSemesterId.value!]
             : null,
       );
+      if (_isStale(gen, expectedKey)) return;
       allCourses.assignAll(list);
     } on TronClassAuthExpiredException {
+      if (_isStale(gen, expectedKey)) return;
       authExpired.value = true;
       coursesError.value = '当前账号登录已过期，请重新登录';
     } catch (e) {
+      if (_isStale(gen, expectedKey)) return;
       coursesError.value = '加载课程失败：$e';
     } finally {
-      isLoadingCourses.value = false;
+      if (!_isStale(gen, expectedKey)) {
+        isLoadingCourses.value = false;
+      }
     }
   }
 
   Future<void> loadNotifications() async {
     if (!isLoggedIn.value) return;
+    final gen = _syncGeneration;
+    final expectedKey = currentAccountKey;
     final userId = profile.value?.id;
     if (userId == null || userId <= 0) {
       try {
         final p = await api.getProfile();
+        if (_isStale(gen, expectedKey)) return;
         profile.value = p;
         TronLocalAssetServer.instance.setActiveProfile(p);
       } on TronClassAuthExpiredException {
+        if (_isStale(gen, expectedKey)) return;
         authExpired.value = true;
         return;
       } catch (_) {
@@ -334,15 +367,20 @@ class FullShellController extends GetxController {
         api.getNotifications(userId: uid, limit: 30, offset: 0),
         api.getUnreadNotificationCount(uid),
       ]);
+      if (_isStale(gen, expectedKey)) return;
       notifications.assignAll(results[0] as List<TronNotificationItem>);
       unreadCount.value = results[1] as int;
     } on TronClassAuthExpiredException {
+      if (_isStale(gen, expectedKey)) return;
       authExpired.value = true;
       notificationsError.value = '当前账号登录已过期，请重新登录';
     } catch (e) {
+      if (_isStale(gen, expectedKey)) return;
       notificationsError.value = '加载通知失败：$e';
     } finally {
-      isLoadingNotifications.value = false;
+      if (!_isStale(gen, expectedKey)) {
+        isLoadingNotifications.value = false;
+      }
     }
   }
 
