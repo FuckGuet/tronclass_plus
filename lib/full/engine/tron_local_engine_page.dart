@@ -41,6 +41,7 @@ class _TronLocalEnginePageState extends State<TronLocalEnginePage> {
   String? _error;
 
   static String? _lastLoadedAccountKey;
+  static int? _lastLoadedSessionGeneration;
 
   @override
   void initState() {
@@ -51,11 +52,18 @@ class _TronLocalEnginePageState extends State<TronLocalEnginePage> {
   Future<void> _bootstrap() async {
     try {
       final server = TronLocalAssetServer.instance;
+      final isDark =
+          WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+          Brightness.dark;
+      server.setDarkMode(isDark);
       final baseUrl = await server.ensureStarted();
       final currentAccountKey = server.currentAccountKey;
-      final accountChanged =
-          _lastLoadedAccountKey != null &&
-          _lastLoadedAccountKey != currentAccountKey;
+      final currentGeneration = server.sessionGeneration;
+      final sessionChanged =
+          (_lastLoadedAccountKey != null &&
+              _lastLoadedAccountKey != currentAccountKey) ||
+          (_lastLoadedSessionGeneration != null &&
+              _lastLoadedSessionGeneration != currentGeneration);
 
       final normalizedRoute = widget.initialRoute.startsWith('/')
           ? widget.initialRoute
@@ -64,7 +72,7 @@ class _TronLocalEnginePageState extends State<TronLocalEnginePage> {
 
       final controller = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
-        ..setBackgroundColor(Colors.white)
+        ..setBackgroundColor(isDark ? TronColors.pageBgDark : Colors.white)
         ..addJavaScriptChannel(
           'TronClassPlusBridge',
           onMessageReceived: _handleBridgeMessage,
@@ -74,6 +82,11 @@ class _TronLocalEnginePageState extends State<TronLocalEnginePage> {
             onProgress: (p) {
               if (!mounted) return;
               setState(() => _progress = p / 100);
+            },
+            onWebResourceError: (error) {
+              if (error.isForMainFrame == true && mounted) {
+                setState(() => _error = '内置页面加载失败：${error.description}');
+              }
             },
             onNavigationRequest: (request) async {
               final uri = Uri.tryParse(request.url);
@@ -107,12 +120,13 @@ class _TronLocalEnginePageState extends State<TronLocalEnginePage> {
           ),
         );
 
-      if (accountChanged) {
+      if (sessionChanged) {
         await controller.clearCache();
         await controller.clearLocalStorage();
         await WebViewCookieManager().clearCookies();
       }
       _lastLoadedAccountKey = currentAccountKey;
+      _lastLoadedSessionGeneration = currentGeneration;
 
       await controller.loadRequest(targetUri);
 

@@ -6,8 +6,8 @@ import 'package:tronclass/routes.dart';
 /// 完整功能内遇到「签到/点名」相关入口时的行为策略。
 ///
 /// 通过编译期参数 `--dart-define=FULL_MODE_ROLLCALL_BEHAVIOR=hide|bridge` 控制：
-/// - `hide`（默认）：彻底隐藏/过滤/拦截所有签到与点名入口，签到统一留在 TronClass Plus 首页。
-/// - `bridge`：保留入口，但点击后强制路由至 TronClass Plus 原生签到页，绝不调用原版签到逻辑。
+/// - `bridge`（默认）：保留入口，但点击后强制路由至 TronClass Plus 原生签到页，绝不调用原版签到逻辑。
+/// - `hide`：彻底隐藏/过滤/拦截所有签到与点名入口，签到统一留在 TronClass Plus 首页。
 enum FullModeRollcallBehavior {
   hide,
   bridge,

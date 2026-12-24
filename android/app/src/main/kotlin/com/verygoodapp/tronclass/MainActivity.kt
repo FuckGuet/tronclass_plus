@@ -1,5 +1,7 @@
 package com.verygoodapp.tronclass
 
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -47,7 +49,7 @@ class MainActivity : FlutterActivity() {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
                     .addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("image/*")
-                startActivityForResult(intent, REQUEST_OPEN)
+                startActivityForResult(intent, REQUEST_OPEN_IMAGE)
             }
 
             "createDocument" -> {
@@ -71,7 +73,10 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != REQUEST_OPEN && requestCode != REQUEST_CREATE) {
+        if (requestCode != REQUEST_OPEN &&
+            requestCode != REQUEST_OPEN_IMAGE &&
+            requestCode != REQUEST_CREATE
+        ) {
             super.onActivityResult(requestCode, resultCode, data)
             return
         }
@@ -90,13 +95,26 @@ class MainActivity : FlutterActivity() {
         }
 
         try {
-            if (requestCode == REQUEST_OPEN) {
-                val content = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                if (content == null) {
+            if (requestCode == REQUEST_OPEN || requestCode == REQUEST_OPEN_IMAGE) {
+                val maxBytes = if (requestCode == REQUEST_OPEN_IMAGE) {
+                    MAX_IMAGE_BYTES
+                } else {
+                    MAX_DOCUMENT_BYTES
+                }
+                val maxMb = maxBytes / (1024L * 1024L)
+                val knownSize = fileSize(uri)
+                if (knownSize != null && knownSize > maxBytes) {
+                    result.error("fileTooLarge", "文件过大（最大支持 ${maxMb}MB），请压缩后再试", null)
+                    return
+                }
+                val streamResult = contentResolver.openInputStream(uri)?.use { stream ->
+                    readBytesWithLimit(stream, maxBytes)
+                }
+                if (streamResult == null) {
                     result.error("readFailed", "打不开这个文件", null)
                     return
                 }
-                result.success(mapOf("name" to displayName(uri), "bytes" to content))
+                result.success(mapOf("name" to displayName(uri), "bytes" to streamResult))
             } else {
                 contentResolver.openOutputStream(uri)?.use { it.write(bytes ?: ByteArray(0)) }
                     ?: run {
@@ -105,9 +123,48 @@ class MainActivity : FlutterActivity() {
                     }
                 result.success(mapOf("name" to displayName(uri)))
             }
+        } catch (_: FileTooLargeException) {
+            val maxMb = (if (requestCode == REQUEST_OPEN_IMAGE) MAX_IMAGE_BYTES else MAX_DOCUMENT_BYTES) / (1024L * 1024L)
+            result.error("fileTooLarge", "文件过大（最大支持 ${maxMb}MB），请压缩后再试", null)
         } catch (e: Exception) {
             result.error("ioFailed", e.message, null)
         }
+    }
+
+    /** 读取文件大小（若 ContentProvider 提供）。 */
+    private fun fileSize(uri: Uri): Long? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+                ?.use { cursor ->
+                    val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) {
+                        cursor.getLong(index)
+                    } else {
+                        null
+                    }
+                }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private class FileTooLargeException : Exception()
+
+    /** 带上限读取输入流，避免未知大小文件导致 OOM。 */
+    private fun readBytesWithLimit(input: InputStream, maxBytes: Long): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > maxBytes) {
+                throw FileTooLargeException()
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
     }
 
     /** 拿文件在选择器里显示的那个名字，取不到就退回 uri 末段。 */
@@ -124,5 +181,8 @@ class MainActivity : FlutterActivity() {
         const val CHANNEL = "tronclass/storage_access"
         const val REQUEST_OPEN = 0x5AF0
         const val REQUEST_CREATE = 0x5AF1
+        const val REQUEST_OPEN_IMAGE = 0x5AF2
+        const val MAX_IMAGE_BYTES = 15L * 1024L * 1024L
+        const val MAX_DOCUMENT_BYTES = 50L * 1024L * 1024L
     }
 }
