@@ -50,6 +50,7 @@ class _DelayedCoursesApi extends TronFullApiService {
     required int userId,
     int limit = 20,
     int offset = 0,
+    List<String> types = const [],
   }) async => const [];
 
   @override
