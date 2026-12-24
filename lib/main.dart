@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:fluttertoast/fluttertoast.dart';
 import 'package:get/get.dart';
 
+import 'auth/saved_account_storage.dart';
 import 'data/changke_client.dart';
 import 'data/get_storage.dart';
 import 'path.dart';
@@ -12,6 +13,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initFilePath();
   await initGetStorage();
+  await SavedAccountStorage.initEncryptionKey();
   final savedUsername = getStorage.read<String>(
     GetStorageKeys.lastLoginUsername,
   );

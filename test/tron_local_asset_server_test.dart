@@ -200,4 +200,26 @@ void main() {
       await server.stop();
     }
   });
+
+  test('stops automatically after idleTimeout', () async {
+    const org = TronOrg(
+      id: 42,
+      orgName: '示例理工学院',
+      apiUrl: 'https://tc.example.edu.cn',
+    );
+    final server = TronLocalAssetServer(
+      assetLoader: (_) async => null,
+      dioProvider: () => Dio(),
+      orgProvider: () => org,
+      sessionProvider: () => 'sid-idle',
+      usernameProvider: () => '20260003',
+      idleTimeout: const Duration(milliseconds: 120),
+    );
+
+    await server.ensureStarted();
+    expect(server.isRunning, isTrue);
+
+    await Future<void>.delayed(const Duration(milliseconds: 260));
+    expect(server.isRunning, isFalse);
+  });
 }

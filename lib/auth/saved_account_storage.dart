@@ -3,6 +3,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:encrypt/encrypt.dart' as encrypt;
+import 'package:tronclass/auth/secure_key_wrapper.dart';
 import 'package:tronclass/data/get_storage.dart';
 import 'package:tronclass/data/model/tron_org.dart';
 import 'package:tronclass/data/org_store.dart';
@@ -102,6 +103,69 @@ class SavedAccountStorage {
   static const _ivLength = 16;
 
   static final Random _random = Random.secure();
+  static Uint8List? _cachedKey;
+
+  static void clearKeyCache() {
+    _cachedKey = null;
+  }
+
+  /// 初始化并尽量将账号加密密钥迁移至系统级 Keystore（AndroidKeyStore AES-GCM）。
+  /// 必须在 `initGetStorage()` 之后调用；非 Android 或异常环境平滑兼容旧格式。
+  static Future<void> initEncryptionKey() async {
+    final wrappedB64 = getStorage.read<String>(
+      GetStorageKeys.accountEncryptionKeyWrapped,
+    );
+    if (wrappedB64 != null && wrappedB64.isNotEmpty) {
+      try {
+        final unwrapped = await SecureKeyWrapper.unwrap(
+          Uint8List.fromList(base64Decode(wrappedB64)),
+        );
+        if (unwrapped != null && unwrapped.length == 32) {
+          _cachedKey = unwrapped;
+          return;
+        }
+      } catch (_) {
+        // 解封失败时尝试继续兼容旧明文键
+      }
+    }
+
+    final legacyB64 = getStorage.read<String>(
+      GetStorageKeys.accountEncryptionKey,
+    );
+    if (legacyB64 != null && legacyB64.isNotEmpty) {
+      try {
+        final legacyBytes = Uint8List.fromList(base64Decode(legacyB64));
+        if (legacyBytes.length == 32) {
+          _cachedKey = legacyBytes;
+          final wrapped = await SecureKeyWrapper.wrap(legacyBytes);
+          if (wrapped != null && wrapped.isNotEmpty) {
+            await getStorage.write(
+              GetStorageKeys.accountEncryptionKeyWrapped,
+              base64Encode(wrapped),
+            );
+            await getStorage.remove(GetStorageKeys.accountEncryptionKey);
+          }
+          return;
+        }
+      } catch (_) {}
+    }
+
+    final generated = _randomBytes(32);
+    _cachedKey = generated;
+    final wrapped = await SecureKeyWrapper.wrap(generated);
+    if (wrapped != null && wrapped.isNotEmpty) {
+      await getStorage.write(
+        GetStorageKeys.accountEncryptionKeyWrapped,
+        base64Encode(wrapped),
+      );
+      await getStorage.remove(GetStorageKeys.accountEncryptionKey);
+    } else {
+      await getStorage.write(
+        GetStorageKeys.accountEncryptionKey,
+        base64Encode(generated),
+      );
+    }
+  }
 
   static encrypt.Encrypter _buildEncrypter() {
     final keyBytes = _loadOrCreateKey();
@@ -112,16 +176,18 @@ class SavedAccountStorage {
   }
 
   static Uint8List _loadOrCreateKey() {
+    final cached = _cachedKey;
+    if (cached != null) return cached;
     final stored = getStorage.read<String>(GetStorageKeys.accountEncryptionKey);
     if (stored != null && stored.isNotEmpty) {
-      return Uint8List.fromList(base64Decode(stored));
+      return _cachedKey = Uint8List.fromList(base64Decode(stored));
     }
     final keyBytes = _randomBytes(32);
     getStorage.write(
       GetStorageKeys.accountEncryptionKey,
       base64Encode(keyBytes),
     );
-    return keyBytes;
+    return _cachedKey = keyBytes;
   }
 
   static List<SavedAccount> loadAccounts() {

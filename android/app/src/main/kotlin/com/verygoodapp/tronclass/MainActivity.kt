@@ -2,10 +2,17 @@ package com.verygoodapp.tronclass
 
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -28,6 +35,68 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result -> handle(call, result) }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, KEYSTORE_CHANNEL)
+            .setMethodCallHandler { call, result -> handleKeystore(call, result) }
+    }
+
+    private fun handleKeystore(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            when (call.method) {
+                "wrapKey" -> {
+                    val data = call.argument<ByteArray>("data")
+                    if (data == null || data.isEmpty()) {
+                        result.error("badArgs", "缺少待加密密钥数据", null)
+                        return
+                    }
+                    val cipher = Cipher.getInstance(KEYSTORE_TRANSFORMATION)
+                    cipher.init(Cipher.ENCRYPT_MODE, getOrCreateMasterKey())
+                    val iv = cipher.iv
+                    val encrypted = cipher.doFinal(data)
+                    val out = ByteArray(GCM_IV_LENGTH + encrypted.size)
+                    System.arraycopy(iv, 0, out, 0, GCM_IV_LENGTH)
+                    System.arraycopy(encrypted, 0, out, GCM_IV_LENGTH, encrypted.size)
+                    result.success(out)
+                }
+
+                "unwrapKey" -> {
+                    val data = call.argument<ByteArray>("data")
+                    if (data == null || data.size <= GCM_IV_LENGTH) {
+                        result.error("badArgs", "密文数据无效", null)
+                        return
+                    }
+                    val iv = data.copyOfRange(0, GCM_IV_LENGTH)
+                    val cipherText = data.copyOfRange(GCM_IV_LENGTH, data.size)
+                    val cipher = Cipher.getInstance(KEYSTORE_TRANSFORMATION)
+                    cipher.init(
+                        Cipher.DECRYPT_MODE,
+                        getOrCreateMasterKey(),
+                        GCMParameterSpec(GCM_TAG_BITS, iv)
+                    )
+                    result.success(cipher.doFinal(cipherText))
+                }
+
+                else -> result.notImplemented()
+            }
+        } catch (e: Exception) {
+            result.error("keystoreError", e.message, null)
+        }
+    }
+
+    private fun getOrCreateMasterKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val existing = keyStore.getKey(MASTER_KEY_ALIAS, null)
+        if (existing is SecretKey) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        val spec = KeyGenParameterSpec.Builder(
+            MASTER_KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .build()
+        generator.init(spec)
+        return generator.generateKey()
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
@@ -179,6 +248,12 @@ class MainActivity : FlutterActivity() {
 
     private companion object {
         const val CHANNEL = "tronclass/storage_access"
+        const val KEYSTORE_CHANNEL = "tronclass/secure_keystore"
+        const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        const val MASTER_KEY_ALIAS = "tronclass_account_master_key"
+        const val KEYSTORE_TRANSFORMATION = "AES/GCM/NoPadding"
+        const val GCM_IV_LENGTH = 12
+        const val GCM_TAG_BITS = 128
         const val REQUEST_OPEN = 0x5AF0
         const val REQUEST_CREATE = 0x5AF1
         const val REQUEST_OPEN_IMAGE = 0x5AF2

@@ -32,6 +32,7 @@ class TronLocalAssetServer {
     String Function()? usernameProvider,
     TronUserProfile? Function()? profileProvider,
     void Function(String sessionId)? onSessionRotated,
+    Duration idleTimeout = const Duration(minutes: 10),
   }) : _assetLoader = assetLoader ?? _defaultAssetLoader,
        _dioProvider = dioProvider ?? (() => ChangkeClient.instance.dio),
        _orgProvider = orgProvider ?? (() => AppOrg.current),
@@ -42,7 +43,8 @@ class TronLocalAssetServer {
        _profileProvider = profileProvider ?? (() => null),
        _onSessionRotated =
            onSessionRotated ??
-           ((sessionId) => ChangkeClient.instance.adoptSession(sessionId));
+           ((sessionId) => ChangkeClient.instance.adoptSession(sessionId)),
+       _idleTimeout = idleTimeout;
 
   static final TronLocalAssetServer instance = TronLocalAssetServer();
 
@@ -53,8 +55,10 @@ class TronLocalAssetServer {
   final String Function() _usernameProvider;
   final TronUserProfile? Function() _profileProvider;
   final void Function(String sessionId) _onSessionRotated;
+  final Duration _idleTimeout;
 
   HttpServer? _server;
+  Timer? _idleTimer;
   TronUserProfile? _cachedProfile;
   String _hydratedAccountKey = '';
   int _sessionGeneration = 0;
@@ -84,6 +88,14 @@ class TronLocalAssetServer {
     _sessionGeneration++;
   }
 
+  void _resetIdleTimer() {
+    _idleTimer?.cancel();
+    if (_idleTimeout <= Duration.zero) return;
+    _idleTimer = Timer(_idleTimeout, () {
+      unawaited(stop());
+    });
+  }
+
   Future<String> ensureStarted() async {
     if (_server == null) {
       _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -95,10 +107,13 @@ class TronLocalAssetServer {
       );
     }
     _hydratedAccountKey = currentAccountKey;
+    _resetIdleTimer();
     return baseUrl;
   }
 
   Future<void> stop() async {
+    _idleTimer?.cancel();
+    _idleTimer = null;
     final s = _server;
     _server = null;
     if (s != null) {
@@ -116,6 +131,7 @@ class TronLocalAssetServer {
   }
 
   Future<void> _handleRequest(HttpRequest request) async {
+    _resetIdleTimer();
     final response = request.response;
     try {
       final origin = request.headers.value('origin');

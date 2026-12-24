@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:tronclass/common/toast.dart';
+import 'package:tronclass/data/changke_client.dart';
+import 'package:tronclass/data/org_store.dart';
+import 'package:tronclass/full/data/timetable_cache_storage.dart';
 import 'package:tronclass/full/data/tron_full_api_service.dart';
 import 'package:tronclass/full/data/tron_full_models.dart';
 import 'package:tronclass/full/pages/course_detail_page.dart';
@@ -18,10 +22,14 @@ class _TimetablePageState extends State<TimetablePage> {
   late DateTime _selectedDate;
   late DateTime _weekStart;
   bool _loading = false;
+  bool _fromCache = false;
   String _error = '';
   List<TronTimetableEntry> _entries = const [];
 
   static const _weekLabels = ['一', '二', '三', '四', '五', '六', '日'];
+
+  String get _accountKey =>
+      '${AppOrg.current.orgKey}|${ChangkeClient.instance.username}';
 
   @override
   void initState() {
@@ -33,17 +41,34 @@ class _TimetablePageState extends State<TimetablePage> {
   }
 
   Future<void> _load() async {
+    final targetDate = _selectedDate;
+    final accountKey = _accountKey;
+    final cached = TimetableCacheStorage.load(accountKey, targetDate);
     setState(() {
       _loading = true;
       _error = '';
+      if (cached != null) {
+        _entries = cached.entries;
+        _fromCache = true;
+      } else {
+        _fromCache = false;
+      }
     });
     try {
-      final list = await widget.api.getTimetableForDate(_selectedDate);
+      final list = await widget.api.getTimetableForDate(targetDate);
+      await TimetableCacheStorage.save(accountKey, targetDate, list);
       if (!mounted) return;
-      setState(() => _entries = list);
+      setState(() {
+        _entries = list;
+        _fromCache = false;
+      });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = '加载课表失败：$e');
+      if (_fromCache && _entries.isNotEmpty) {
+        toastFailure0('网络异常，当前展示离线缓存课表');
+      } else {
+        setState(() => _error = '加载课表失败：$e');
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
