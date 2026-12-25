@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:tronclass/common/toast.dart';
-import 'package:tronclass/data/backup/storage_access.dart';
+import 'package:tronclass/full/data/downloaded_files_storage.dart';
 import 'package:tronclass/full/data/tron_full_api_service.dart';
 import 'package:tronclass/full/data/tron_full_models.dart';
 import 'package:tronclass/full/engine/tron_local_engine_page.dart';
@@ -228,17 +228,18 @@ class _ActivityDetailPageState extends State<ActivityDetailPage> {
         return;
       }
       final bytes = await widget.api.downloadBytes(url);
-      final saved = await StorageAccess.createDocument(
-        name: u.name,
+      final record = await DownloadedFilesStorage.saveBytes(
+        fileName: u.name,
         bytes: bytes,
+        sourceLabel: '学习活动',
       );
-      if (saved != null) {
-        final synced = await widget.api.markActivityRead(
-          _activity.id,
-          uploadId: u.id,
-        );
-        if (mounted && synced) setState(() => _readSynced = true);
-        toastSuccess0('已保存：$saved');
+      final synced = await widget.api.markActivityRead(
+        _activity.id,
+        uploadId: u.id,
+      );
+      if (mounted && synced) setState(() => _readSynced = true);
+      if (mounted) {
+        await DownloadedFilesStorage.showDownloadCompleteSheet(context, record);
       }
     } catch (e) {
       toastFailure0('下载失败：$e');

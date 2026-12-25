@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tronclass/common/toast.dart';
-import 'package:tronclass/data/backup/storage_access.dart';
+import 'package:tronclass/full/data/downloaded_files_storage.dart';
 import 'package:tronclass/full/data/tron_full_api_service.dart';
 import 'package:tronclass/full/data/tron_full_models.dart';
 import 'package:tronclass/full/theme/tron_theme.dart';
@@ -224,11 +224,16 @@ class BulletinDetailPage extends StatelessWidget {
                                   : await api!.getUploadDownloadUrl(u.id);
                               if (url == null) return;
                               final bytes = await api!.downloadBytes(url);
-                              final saved = await StorageAccess.createDocument(
-                                name: u.name,
+                              final record =
+                                  await DownloadedFilesStorage.saveBytes(
+                                fileName: u.name,
                                 bytes: bytes,
+                                sourceLabel: '公告附件',
                               );
-                              if (saved != null) toastSuccess0('已保存：$saved');
+                              if (context.mounted) {
+                                await DownloadedFilesStorage
+                                    .showDownloadCompleteSheet(context, record);
+                              }
                             } catch (e) {
                               toastFailure0('下载失败：$e');
                             }

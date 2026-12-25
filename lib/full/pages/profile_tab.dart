@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:tronclass/common/toast.dart';
 import 'package:tronclass/data/backup/backup_actions.dart';
 import 'package:tronclass/full/config/full_mode_config.dart';
+import 'package:tronclass/full/data/downloaded_files_storage.dart';
 import 'package:tronclass/full/engine/tron_local_asset_server.dart';
 import 'package:tronclass/full/engine/tron_local_engine_page.dart';
 import 'package:tronclass/full/pages/bulletins_page.dart';
@@ -193,6 +194,14 @@ class FullProfileTab extends StatelessWidget {
                     _ProfileGroup(
                       children: [
                         _ProfileRow(
+                          icon: Icons.download_for_offline_outlined,
+                          iconColor: TronColors.primary,
+                          title: '我的下载',
+                          subtitle: '已下载课件 · 一键转发给 QQ 等',
+                          trailingText: '${DownloadedFilesStorage.cachedCount()} 个文件',
+                          onTap: () => Get.toNamed(AppRoute.downloadsPage),
+                        ),
+                        _ProfileRow(
                           icon: Icons.calendar_month_outlined,
                           title: '我的课表',
                           onTap: () async {
@@ -273,7 +282,7 @@ class FullProfileTab extends StatelessWidget {
                     ),
                     const SizedBox(height: 28),
                     const Text(
-                      'TronClass Plus 1.7.1',
+                      'TronClass Plus 2.0.2',
                       style: TextStyle(
                         fontSize: 13,
                         color: TronColors.placeholder,
