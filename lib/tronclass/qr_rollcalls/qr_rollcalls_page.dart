@@ -384,15 +384,28 @@ class _QrSignResultPageState extends State<QrSignResultPage> {
               width: double.infinity,
               padding: EdgeInsets.symmetric(vertical: 8, horizontal: 12),
               decoration: BoxDecoration(
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.1),
-                    blurRadius: 10,
-                    spreadRadius: 1,
-                    offset: Offset(0, 0),
-                  ),
-                ],
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Theme.of(context).colorScheme.surfaceContainerLow
+                    : Theme.of(context).colorScheme.surface,
+                border: Theme.of(context).brightness == Brightness.dark
+                    ? Border(
+                        top: BorderSide(
+                          color: Theme.of(context)
+                              .dividerColor
+                              .withValues(alpha: 0.25),
+                        ),
+                      )
+                    : null,
+                boxShadow: Theme.of(context).brightness == Brightness.dark
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.1),
+                          blurRadius: 10,
+                          spreadRadius: 1,
+                          offset: Offset(0, 0),
+                        ),
+                      ],
               ),
               child: FilledButton(
                 onPressed: () {
@@ -418,6 +431,7 @@ class _QrSignResultPageState extends State<QrSignResultPage> {
                       currentState == QrSignState.success
                           ? 0xff1DB6C2
                           : 0xffff4853)),
+                  foregroundColor: WidgetStateProperty.all(Colors.white),
                   elevation: WidgetStateProperty.all(0),
                 ),
                 child: Padding(
