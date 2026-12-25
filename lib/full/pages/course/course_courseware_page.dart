@@ -93,15 +93,17 @@ class _CoursewarePageState extends State<CoursewarePage> {
         return;
       }
       final bytes = await widget.api.downloadBytes(url);
-      final saved = await StorageAccess.createDocument(
-        name: u.name,
+      final record = await DownloadedFilesStorage.saveBytes(
+        fileName: u.name,
         bytes: bytes,
+        courseTitle: widget.course.name,
+        sourceLabel: '课件',
       );
-      if (saved != null) {
-        await widget.api.markActivityRead(activity.id, uploadId: u.id);
-        toastSuccess0('已保存：$saved');
-        await _load();
+      await widget.api.markActivityRead(activity.id, uploadId: u.id);
+      if (mounted) {
+        await DownloadedFilesStorage.showDownloadCompleteSheet(context, record);
       }
+      await _load();
     } catch (e) {
       toastFailure0('下载失败：$e');
     }
@@ -241,6 +243,11 @@ class _CoursewarePageState extends State<CoursewarePage> {
         appBar: AppBar(
           title: const Text('课件'),
           actions: [
+            IconButton(
+              tooltip: '我的下载',
+              icon: const Icon(Icons.download_for_offline_outlined),
+              onPressed: () => Get.toNamed(AppRoute.downloadsPage),
+            ),
             if (!_selectionMode)
               TextButton.icon(
                 onPressed: _items.isEmpty

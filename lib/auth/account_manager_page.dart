@@ -62,7 +62,12 @@ class AccountManagerPage extends StatelessWidget {
               return const Center(child: Text('暂无保存的账号，登录后可自动保存'));
             }
             return ListView.separated(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.fromLTRB(
+                16,
+                16,
+                16,
+                96 + MediaQuery.paddingOf(context).bottom,
+              ),
               itemBuilder: (context, index) {
                 final account = accounts[index];
                 final isCurrent = controller.isCurrentAccount(account);

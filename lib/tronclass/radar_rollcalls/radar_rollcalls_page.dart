@@ -105,9 +105,9 @@ class _RadarRollcallsPageState extends State<RadarRollcallsPage> {
                 top: 100,
                 bottom: 100 + MediaQuery.of(context).padding.bottom,
               ),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.only(
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: const BorderRadius.only(
                   topLeft: Radius.circular(20),
                   topRight: Radius.circular(20),
                 ),

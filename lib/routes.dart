@@ -5,6 +5,7 @@ import 'package:tronclass/auth/login_page.dart';
 import 'package:tronclass/auth/org_search_page.dart';
 import 'package:tronclass/auth/web_login_credential.dart';
 import 'package:tronclass/auth/webview_login_page.dart';
+import 'package:tronclass/full/pages/downloads_page.dart';
 import 'package:tronclass/full/pages/full_shell_page.dart';
 import 'package:tronclass/tronclass/history/rollcall_history_page.dart';
 import 'package:tronclass/tronclass/number_rollcalls/number_rollcalls_page.dart';
@@ -36,6 +37,9 @@ class AppRoute {
 
   /// 畅课完整功能（原生 UI + 内置授权 JS 引擎）
   static const String fullShellPage = '/full-shell';
+
+  /// 应用内下载管理中心
+  static const String downloadsPage = '/downloads';
 
   static final List<GetPage<dynamic>> routes = [
     GetPage(name: tronClassPage, page: () => const TronFullShellPage()),
@@ -73,6 +77,7 @@ class AppRoute {
       page: () => WebView(args: _requireArgs<WebViewArgs>()),
     ),
     GetPage(name: fullShellPage, page: () => const TronFullShellPage()),
+    GetPage(name: downloadsPage, page: () => const DownloadsPage()),
   ];
 }
 
