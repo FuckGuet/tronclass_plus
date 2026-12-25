@@ -282,7 +282,7 @@ class FullProfileTab extends StatelessWidget {
                     ),
                     const SizedBox(height: 28),
                     const Text(
-                      'TronClass Plus 2.0.2',
+                      'TronClass Plus 2.0.3',
                       style: TextStyle(
                         fontSize: 13,
                         color: TronColors.placeholder,
