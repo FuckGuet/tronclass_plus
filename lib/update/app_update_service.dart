@@ -50,8 +50,8 @@ class AppUpdateInfo {
 abstract final class AppUpdateService {
   static const _channel = MethodChannel('tronclass/app_update');
   static const _fallback = AppVersionInfo(
-    versionName: '2.0.3',
-    versionCode: 14,
+    versionName: '2.0.4',
+    versionCode: 15,
     supportedAbis: [],
   );
   static const releasesUrl = 'https://github.com/FuckGuet/tronclass_plus/releases';
