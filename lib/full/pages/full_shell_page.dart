@@ -6,6 +6,8 @@ import 'package:tronclass/full/pages/home_tab.dart';
 import 'package:tronclass/full/pages/notifications_tab.dart';
 import 'package:tronclass/full/pages/profile_tab.dart';
 import 'package:tronclass/full/theme/tron_theme.dart';
+import 'package:tronclass/update/app_update_dialog.dart';
+import 'package:tronclass/update/app_update_service.dart';
 
 /// 仿原版畅课 2.17.0 的统一主外壳（4 Tab：首页 / 课程 / 通知 / 我的），
 /// 并无缝集成 TronClass Plus 全部增强能力（扫码、雷达/数字签到、多账号、历史、备份）。
@@ -26,6 +28,11 @@ class _TronFullShellPageState extends State<TronFullShellPage> {
         ? Get.find<FullShellController>()
         : Get.put(FullShellController());
     _controller.ensureSyncedWithCurrentAccount();
+    Future<void>.delayed(const Duration(seconds: 3), () async {
+      if (mounted && AppUpdateService.shouldAutoCheckToday()) {
+        await AppUpdateDialog.checkAndPrompt(context);
+      }
+    });
   }
 
   @override

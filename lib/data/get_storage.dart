@@ -20,6 +20,8 @@ Future<void> initGetStorage() async {
 }
 
 class GetStorageKeys {
+  static const ignoredUpdateVersion = 'ignoredUpdateVersion';
+  static const lastUpdateCheckDay = 'lastUpdateCheckDay';
   static const teachingEvaluationToken = "teachingEvaluationToken";
   static const isMobileMode = "isMobileMode";
   static const isCleanWebSession = "isCleanWebSession";
