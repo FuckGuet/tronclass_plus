@@ -246,6 +246,7 @@ class ChangkeClient {
     if (orgKey != apiHost) {
       getStorage.remove(_sessionKeyOf(apiHost, username));
     }
+    await getStorage.remove(GetStorageKeys.casBfp(username));
     getStorage.remove(GetStorageKeys.deviceProfile('${orgKey}_$username'));
 
     if (!kIsWeb) {
@@ -286,16 +287,30 @@ class ChangkeClient {
     required String password,
     required CaptchaRequester captchaRequester,
   }) async {
-    // 登录前清理过期的 CAS 会话 cookie，避免残留会话导致误报“密码错误”
-    await removeCasSessionCookies(_cookieJar);
-    final session = await TronClassService.login(
-      _casDio, // CAS 认证
-      _dio, // 普通请求
-      username: username,
-      password: password,
-      captchaHandler: (image) => captchaRequester(image),
-    );
-    _setSessionId(session);
+    try {
+      // 登录前清理过期的 CAS 会话 cookie，避免残留会话导致误报“密码错误”
+      await removeCasSessionCookies(_cookieJar);
+      final session = await TronClassService.login(
+        _casDio, // CAS 认证
+        _dio, // 普通请求
+        username: username,
+        password: password,
+        captchaHandler: (image) => captchaRequester(image),
+      );
+      _setSessionId(session);
+    } catch (e) {
+      // 节点仅记录散列标识；原始异常可能包含请求地址或凭据。
+      var node = '未知';
+      try {
+        final route = await currentRoute(_cookieJar);
+        node = route.isEmpty ? '无' : route.hashCode.toRadixString(16);
+      } catch (_) {
+        // 读取节点失败不能覆盖原始登录异常。
+      }
+      final status = e is DioException ? e.response?.statusCode : null;
+      debugPrint('CAS 登录失败 (route=$node): ${e.runtimeType} ${status ?? ''}');
+      rethrow;
+    }
   }
 
   /// 通用（WebView）登录成功后落地会话。

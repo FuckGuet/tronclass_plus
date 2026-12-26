@@ -84,7 +84,7 @@ String encryptPassword(String password, List<int> key) {
     return encrypted.base64;
   } catch (e) {
     // 如果加密失败，打印错误并重新抛出
-    debugPrint("加密失败: $e");
+    debugPrint("加密失败: ${e.runtimeType}");
     rethrow;
   }
 }
@@ -110,11 +110,11 @@ class LoginService {
     );
 
     var reqUri = resp.requestOptions.uri;
+    check401(resp);
     checkVerification(reqUri);
     if (await successVerify(resp)) {
       return resp;
     }
-    check401(resp);
 
     // 解析登录页面，获取 aesKey 和 execution
     final parseLoginHtmlResult = _parseLoginHtml(resp.data);
@@ -122,9 +122,7 @@ class LoginService {
     final execution = parseLoginHtmlResult["execution"];
 
     if (aesKey == null || execution == null) {
-      throw LogonFailedException(
-        'http request to ${resp.requestOptions.uri} failed: aesKey is null'
-      );
+      throw UnsupportedCasPageException('无法识别统一认证页面');
     }
 
     // 上报浏览器指纹（部分风控分支会校验，缺了更易被判异常；bfp 按帐号持久化）
@@ -156,13 +154,13 @@ class LoginService {
     );
 
     reqUri = resp1.requestOptions.uri;
+    check401(resp1);
     checkVerification(reqUri);
     final success = await successVerify(resp1);
     if (success) {
       return resp1;
     }
-    check401(resp1);
-    throw LogonFailedException('Login failed');
+    throw UnsupportedCasPageException('未能完成统一认证');
   }
 
   static final Random _rng = Random.secure();
@@ -217,6 +215,9 @@ class LoginService {
         options: Options(responseType: ResponseType.bytes),
       );
       final captcha = await captchaHandler(image.data);
+      if (captcha.trim().isEmpty) {
+        throw CaptchaCancelledException('已取消验证码输入');
+      }
       return captcha;
     }
     return "";
@@ -224,17 +225,19 @@ class LoginService {
 
   static void check401(Response<dynamic> resp1) {
     if (resp1.statusCode == 401) {
-      final html = resp1.data;
+      final html = resp1.data is String ? resp1.data as String : '';
       final doc = html_parser.parse(html);
       final errorTip = doc.querySelector("#showErrorTip")?.text;
       throw LogonFailedException(
-        "状态码：${resp1.statusCode} ${errorTip ?? 'Login failed'}"
+        '状态码：${resp1.statusCode} ${errorTip?.trim().isNotEmpty == true ? errorTip!.trim() : 'Login failed'}',
+        retryable: false,
       );
     }
   }
 
   static void checkVerification(Uri reqUri) {
-    if (reqUri.toString().contains('/authserver/reAuthCheck/reAuthLoginView.do')) {
+    if (reqUri.path.contains('/authserver/reAuthCheck') ||
+        reqUri.toString().contains('/authserver/reAuthCheck')) {
       throw RequireLoginVerificationCodeException('Verification code required');
     }
   }
@@ -298,8 +301,22 @@ typedef CaptchaHandler = Future<String> Function(Uint8List image);
 
 class LogonFailedException implements Exception {
   final String msg;
+  final bool retryable;
 
-  LogonFailedException(this.msg);
+  LogonFailedException(this.msg, {this.retryable = true});
+
+  @override
+  String toString() => msg;
+}
+
+class UnsupportedCasPageException extends LogonFailedException {
+  UnsupportedCasPageException(String msg) : super(msg, retryable: false);
+}
+
+class CaptchaCancelledException implements Exception {
+  final String msg;
+
+  CaptchaCancelledException(this.msg);
 
   @override
   String toString() => msg;

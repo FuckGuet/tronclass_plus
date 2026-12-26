@@ -13,12 +13,30 @@ import 'package:tronclass/full/pages/timetable_page.dart';
 import 'package:tronclass/full/pages/todo_list_page.dart';
 import 'package:tronclass/full/theme/tron_theme.dart';
 import 'package:tronclass/routes.dart';
+import 'package:tronclass/update/app_update_dialog.dart';
+import 'package:tronclass/update/app_update_service.dart';
 
 /// 仿原版畅课 `474.*.css` 个人中心，无边框分组列表，集中承载 Plus 全功能入口。
-class FullProfileTab extends StatelessWidget {
+class FullProfileTab extends StatefulWidget {
   const FullProfileTab({super.key, required this.controller});
 
   final FullShellController controller;
+
+  @override
+  State<FullProfileTab> createState() => _FullProfileTabState();
+}
+
+class _FullProfileTabState extends State<FullProfileTab> {
+  FullShellController get controller => widget.controller;
+  String _version = '2.0.3';
+
+  @override
+  void initState() {
+    super.initState();
+    AppUpdateService.getAppInfo().then((info) {
+      if (mounted) setState(() => _version = info.versionName);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -249,6 +267,15 @@ class FullProfileTab extends StatelessWidget {
                     _ProfileGroup(
                       children: [
                         _ProfileRow(
+                          icon: Icons.system_update_outlined,
+                          title: '检查更新',
+                          trailingText: 'v$_version',
+                          onTap: () => AppUpdateDialog.checkAndPrompt(
+                            context,
+                            manual: true,
+                          ),
+                        ),
+                        _ProfileRow(
                           icon: Icons.widgets_outlined,
                           title: '原版网页视图兜底',
                           subtitle: '仅在特殊互动页需要时使用',
@@ -281,9 +308,9 @@ class FullProfileTab extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 28),
-                    const Text(
-                      'TronClass Plus 2.0.3',
-                      style: TextStyle(
+                    Text(
+                      'TronClass Plus $_version',
+                      style: const TextStyle(
                         fontSize: 13,
                         color: TronColors.placeholder,
                       ),

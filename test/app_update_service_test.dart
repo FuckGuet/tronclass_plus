@@ -1,0 +1,58 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tronclass/update/app_update_service.dart';
+
+void main() {
+  group('版本比较', () {
+    final compare = AppUpdateService.compareVersions;
+    test('按数字逐段比较，优先比较高位', () {
+      expect(compare('2.0.10', '2.0.3'), greaterThan(0));
+      expect(compare('2.1.0', '2.0.9'), greaterThan(0));
+      expect(compare('2.99.9', '3.0.0'), lessThan(0));
+      expect(compare('2.0', '2.0.1'), lessThan(0));
+    });
+    test('忽略空白、版本前缀、构建号和末尾零段', () {
+      expect(compare('v2.0.4', '2.0.4'), 0);
+      expect(compare(' V2.0.4+15 ', 'v2.0.4+16'), 0);
+      expect(compare('2.1', '2.1.0'), 0);
+    });
+  });
+
+  group('选择安装包', () {
+    ReleaseAsset asset(String name) => ReleaseAsset(
+      name: name,
+      downloadUrl: 'https://github.com/$name',
+      size: 100,
+    );
+    final pick = AppUpdateService.pickBestApkAsset;
+    final checksum = asset('app-arm64-v8a.apk.sha256');
+    final arm = asset('app-armeabi-v7a.apk');
+    final arm64 = asset('app-arm64-v8a.apk');
+    final universal = asset('app-universal.apk');
+    final x64 = asset('app-x86_64.apk');
+    final assets = [checksum, universal, arm, arm64, x64];
+
+    test('按设备架构顺序匹配，而非发布顺序', () {
+      expect(pick(assets, ['arm64-v8a', 'armeabi-v7a']), (arm64, 'arm64-v8a'));
+      expect(pick(assets, ['armeabi-v7a']), (arm, 'armeabi-v7a'));
+      expect(pick(assets, ['x86_64']), (x64, 'x86_64'));
+    });
+    test('无匹配时优先通用包，否则取首个安装包', () {
+      expect(pick([arm, universal], ['x86_64']), (universal, 'universal'));
+      expect(pick([checksum, arm], ['x86_64'])?.$1, arm);
+      expect(pick(assets, []), (universal, 'universal'));
+    });
+    test('忽略非安装包和空列表', () {
+      expect(pick([checksum], ['arm64-v8a']), isNull);
+      expect(pick([], []), isNull);
+    });
+  });
+
+  test('直连保留原始地址，镜像只添加前缀', () {
+    const url = 'https://github.com/FuckGuet/tronclass_plus/releases/download/v2/app.apk';
+    expect(AppUpdateService.buildDownloadUrl(url), url);
+    expect(
+      AppUpdateService.buildDownloadUrl(url, useMirror: true),
+      'https://ghfast.top/$url',
+    );
+  });
+}

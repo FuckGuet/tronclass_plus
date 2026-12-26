@@ -10,6 +10,10 @@ import javax.crypto.spec.GCMParameterSpec
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.core.content.FileProvider
+import java.io.File
 import android.provider.OpenableColumns
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -33,10 +37,68 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATE_CHANNEL)
+            .setMethodCallHandler { call, result -> handleUpdate(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result -> handle(call, result) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, KEYSTORE_CHANNEL)
             .setMethodCallHandler { call, result -> handleKeystore(call, result) }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun handleUpdate(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            when (call.method) {
+                "getAppInfo" -> {
+                    val info = packageManager.getPackageInfo(packageName, 0)
+                    val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        info.longVersionCode
+                    } else {
+                        info.versionCode.toLong()
+                    }
+                    result.success(mapOf(
+                        "versionName" to (info.versionName ?: ""),
+                        "versionCode" to code,
+                        "supportedAbis" to Build.SUPPORTED_ABIS.toList()
+                    ))
+                }
+                "canInstallPackages" -> result.success(
+                    Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                        packageManager.canRequestPackageInstalls()
+                )
+                "openInstallPermissionSettings" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        startActivity(Intent(
+                            Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")
+                        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    result.success(true)
+                }
+                "installApk" -> {
+                    val file = File(requireNotNull(call.argument<String>("path"))).canonicalFile
+                    require(file.parentFile == File(cacheDir, "updates").canonicalFile &&
+                        file.isFile && file.extension.equals("apk", ignoreCase = true)) {
+                        "安装包不存在或路径无效"
+                    }
+                    require(packageManager.getPackageArchiveInfo(file.path, 0)?.packageName == packageName) {
+                        "安装包无效或包名不匹配"
+                    }
+                    val uri = FileProvider.getUriForFile(
+                        this, "${applicationContext.packageName}.update.fileprovider", file
+                    )
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, "application/vnd.android.package-archive")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(intent)
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        } catch (e: Exception) {
+            result.error("updateError", e.message, null)
+        }
     }
 
     private fun handleKeystore(call: MethodCall, result: MethodChannel.Result) {
@@ -247,6 +309,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
+        const val UPDATE_CHANNEL = "tronclass/app_update"
         const val CHANNEL = "tronclass/storage_access"
         const val KEYSTORE_CHANNEL = "tronclass/secure_keystore"
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
