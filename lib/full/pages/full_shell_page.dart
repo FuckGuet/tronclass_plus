@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tronclass/full/pages/courses_tab.dart';
@@ -20,6 +22,7 @@ class TronFullShellPage extends StatefulWidget {
 
 class _TronFullShellPageState extends State<TronFullShellPage> {
   late final FullShellController _controller;
+  Timer? _autoUpdateTimer;
 
   @override
   void initState() {
@@ -28,11 +31,19 @@ class _TronFullShellPageState extends State<TronFullShellPage> {
         ? Get.find<FullShellController>()
         : Get.put(FullShellController());
     _controller.ensureSyncedWithCurrentAccount();
-    Future<void>.delayed(const Duration(seconds: 3), () async {
-      if (mounted && AppUpdateService.shouldAutoCheckToday()) {
-        await AppUpdateDialog.checkAndPrompt(context);
-      }
-    });
+    if (AppUpdateService.shouldAutoCheckToday()) {
+      _autoUpdateTimer = Timer(const Duration(seconds: 3), () async {
+        if (mounted && AppUpdateService.shouldAutoCheckToday()) {
+          await AppUpdateDialog.checkAndPrompt(context);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _autoUpdateTimer?.cancel();
+    super.dispose();
   }
 
   @override
