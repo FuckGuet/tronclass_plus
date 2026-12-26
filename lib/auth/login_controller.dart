@@ -6,13 +6,17 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import 'package:tronclass/auth/auth_controller.dart';
+import 'package:tronclass/auth/generic_login.dart';
 import 'package:tronclass/auth/saved_account_storage.dart';
+import 'package:tronclass/auth/web_login_credential.dart';
 import 'package:tronclass/common/toast.dart';
 import 'package:tronclass/data/changke_client.dart';
 import 'package:tronclass/data/get_storage.dart';
 import 'package:tronclass/data/org_store.dart';
 import 'package:tronclass/data/service/login.dart';
 import 'package:tronclass/data/service/tronclass.dart';
+
+enum _Verification { sms, web }
 
 class LoginController extends GetxController {
   LoginController({this.initialUsername, this.initialPassword});
@@ -63,70 +67,108 @@ class LoginController extends GetxController {
       activate: false,
     );
 
-    final attemptLimit = isFirstLoginAttempt.value ? 3 : 1;
+    var retries = isFirstLoginAttempt.value ? 2 : 0;
     isFirstLoginAttempt.value = false;
+    var smsVerified = false;
 
-    Object? lastError;
+    Future<void> loginInBrowser() async {
+      final success = await GenericLogin.run(
+        AppOrg.guet,
+        credential: WebLoginCredential(username: username, password: password),
+      );
+      if (success == true && !isClosed) Get.back(result: true);
+    }
 
-    for (var attempt = 0; attempt < attemptLimit; attempt++) {
-      try {
-        await client.login(
-          username: username,
-          password: password,
-          captchaRequester: _showCaptchaDialog,
-        );
-        final displayName = await _fetchDisplayName(client);
-        await AppOrg.setCurrent(AppOrg.guet);
-        ChangkeClient.activate(username: username, org: AppOrg.guet);
-        await SavedAccountStorage.upsertAccount(
-          username: username,
-          password: password,
-          displayName: displayName,
-          org: AppOrg.guet,
-          loginMethod: LoginMethod.password,
-        );
-        await getStorage.write(GetStorageKeys.lastLoginUsername, username);
-        await getStorage.write(GetStorageKeys.isCleanWebSession, true);
-        Get.find<AuthController>().refreshState();
-
-        passwordErrorCount.value = 0;
-        suppressPasswordError.value = true;
-
-        toastSuccess0('登录成功');
-        if (!isClosed) {
-          isSubmitting.value = false;
-        }
-        Get.back(result: true);
-        return;
-      } on RequireLoginVerificationCodeException catch (e) {
-        final handled = await _handleVerificationRequired(
-          username: username,
-          client: client,
-        );
-        if (handled) {
-          if (!isClosed) {
-            isSubmitting.value = false;
-          }
-          await submit();
+    try {
+      while (true) {
+        try {
+          await client.login(
+            username: username,
+            password: password,
+            captchaRequester: _showCaptchaDialog,
+          );
+          break;
+        } on CaptchaCancelledException {
           return;
-        }
-        lastError = e;
-        break;
-      } catch (e) {
-        lastError = e;
-        if (attempt < attemptLimit - 1) {
-          continue;
+        } on RequireLoginVerificationCodeException {
+          if (!smsVerified) {
+            final choice = await _showVerificationCodeDialog(
+              casDio: client.casDio,
+              username: username,
+            );
+            if (choice == null || isClosed) return;
+            if (choice == _Verification.sms) {
+              smsVerified = true;
+              retries = 0;
+              continue;
+            }
+            await loginInBrowser();
+            return;
+          }
+          if (await _offerWebLogin()) await loginInBrowser();
+          return;
+        } on UnsupportedCasPageException {
+          if (await _offerWebLogin()) await loginInBrowser();
+          return;
+        } on LogonFailedException catch (e) {
+          if (!e.retryable || retries == 0) rethrow;
+          retries--;
+        } on DioException catch (e) {
+          final transient = e.type == DioExceptionType.connectionTimeout ||
+              e.type == DioExceptionType.connectionError ||
+              e.type == DioExceptionType.receiveTimeout ||
+              e.type == DioExceptionType.sendTimeout;
+          if (!transient || retries == 0 || e.response?.statusCode == 401) {
+            rethrow;
+          }
+          retries--;
         }
       }
-    }
 
-    if (lastError != null) {
-      _handleLoginError(lastError);
-    }
+      final displayName = await _fetchDisplayName(client);
+      await AppOrg.setCurrent(AppOrg.guet);
+      ChangkeClient.activate(username: username, org: AppOrg.guet);
+      await SavedAccountStorage.upsertAccount(
+        username: username,
+        password: password,
+        displayName: displayName,
+        org: AppOrg.guet,
+        loginMethod: LoginMethod.password,
+      );
+      await getStorage.write(GetStorageKeys.lastLoginUsername, username);
+      await getStorage.write(GetStorageKeys.isCleanWebSession, true);
+      Get.find<AuthController>().refreshState();
 
-    if (!isClosed) {
-      isSubmitting.value = false;
+      passwordErrorCount.value = 0;
+      suppressPasswordError.value = true;
+
+      toastSuccess0('登录成功');
+      if (!isClosed) Get.back(result: true);
+    } catch (e) {
+      _handleLoginError(e);
+    } finally {
+      if (!isClosed) isSubmitting.value = false;
     }
+  }
+
+  Future<bool> _offerWebLogin() async {
+    final result = await Get.dialog<bool>(
+      AlertDialog(
+        title: const Text('需要网页验证'),
+        content: const Text('当前认证页面无法直接完成登录，请改用网页验证。'),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Get.back(result: true),
+            child: const Text('改用网页登录'),
+          ),
+        ],
+      ),
+    );
+    return result == true && !isClosed;
   }
 
   /// 取一次姓名，给账号列表用。拿不到不影响登录。
@@ -148,10 +190,9 @@ class LoginController extends GetxController {
   }
 
   Future<String> _showCaptchaDialog(Uint8List image) async {
-    final completer = Completer<String>();
     final controller = TextEditingController();
 
-    Get.dialog(
+    final result = await Get.dialog<String>(
       AlertDialog(
         title: const Text('请输入验证码'),
         content: Column(
@@ -167,24 +208,11 @@ class LoginController extends GetxController {
         ),
         actions: [
           TextButton(
-            onPressed: () {
-              controller.dispose();
-              if (!completer.isCompleted) {
-                completer.complete('');
-              }
-              Get.back();
-            },
+            onPressed: () => Get.back<String>(),
             child: const Text('取消'),
           ),
           FilledButton(
-            onPressed: () {
-              final value = controller.text.trim();
-              controller.dispose();
-              if (!completer.isCompleted) {
-                completer.complete(value);
-              }
-              Get.back();
-            },
+            onPressed: () => Get.back(result: controller.text.trim()),
             child: const Text('确定'),
           ),
         ],
@@ -192,7 +220,8 @@ class LoginController extends GetxController {
       barrierDismissible: false,
     );
 
-    return completer.future;
+    controller.dispose();
+    return result ?? '';
   }
 
   @override
@@ -221,22 +250,7 @@ class LoginController extends GetxController {
     toastFailure(message: '登录失败', error: error);
   }
 
-  Future<bool> _handleVerificationRequired({
-    required String username,
-    required ChangkeClient client,
-  }) async {
-    try {
-      return await _showVerificationCodeDialog(
-        casDio: client.casDio,
-        username: username,
-      );
-    } catch (e) {
-      toastFailure(message: '验证码流程失败', error: e);
-      return false;
-    }
-  }
-
-  Future<bool> _showVerificationCodeDialog({
+  Future<_Verification?> _showVerificationCodeDialog({
     required Dio casDio,
     required String username,
   }) async {
@@ -252,7 +266,7 @@ class LoginController extends GetxController {
       countdownTimer = null;
     }
 
-    final result = await Get.dialog<bool>(
+    final result = await Get.dialog<_Verification>(
       StatefulBuilder(
         builder: (context, setState) {
           Future<void> startCountdown(int seconds) async {
@@ -282,17 +296,19 @@ class LoginController extends GetxController {
                 dio: casDio,
                 username: username,
               );
+              if (!context.mounted || !sending) return;
               maskedMobile = resp.mobile;
               final seconds = resp.codeTime ?? 120;
               await startCountdown(seconds);
               final message = resp.returnMessage ?? '验证码已发送';
               toastSuccess0(message);
             } catch (e) {
+              if (!context.mounted || !sending) return;
               toastFailure(message: '发送验证码失败', error: e);
             } finally {
-              setState(() {
-                sending = false;
-              });
+              if (context.mounted) {
+                setState(() => sending = false);
+              }
             }
           }
 
@@ -311,18 +327,20 @@ class LoginController extends GetxController {
                 dio: casDio,
                 code: code,
               );
+              if (!context.mounted || !verifying) return;
               if (resp.code == 'reAuth_success') {
                 toastSuccess0('验证成功');
-                Get.back(result: true);
+                Get.back(result: _Verification.sms);
               } else {
                 toastFailure0(resp.msg ?? '验证失败，请重试');
               }
             } catch (e) {
+              if (!context.mounted || !verifying) return;
               toastFailure(message: '验证失败', error: e);
             } finally {
-              setState(() {
-                verifying = false;
-              });
+              if (context.mounted) {
+                setState(() => verifying = false);
+              }
             }
           }
 
@@ -332,7 +350,7 @@ class LoginController extends GetxController {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('智慧校园要求短信二次验证，请先发送验证码并输入完成验证。'),
+                const Text('智慧校园要求短信二次验证，请先发送验证码并输入完成验证。验证通过后将自动申请信任本设备，减少重复验证。'),
                 if (maskedMobile != null) ...[
                   const SizedBox(height: 8),
                   Text('验证码已发送到：$maskedMobile'),
@@ -376,9 +394,15 @@ class LoginController extends GetxController {
                 onPressed: verifying
                     ? null
                     : () {
-                        Get.back(result: false);
+                        Get.back<_Verification>();
                       },
                 child: const Text('取消'),
+              ),
+              TextButton(
+                onPressed: verifying
+                    ? null
+                    : () => Get.back(result: _Verification.web),
+                child: const Text('改用网页登录'),
               ),
               FilledButton(
                 onPressed: verifying ? null : verifyCode,
@@ -400,8 +424,10 @@ class LoginController extends GetxController {
       barrierDismissible: false,
     );
 
+    sending = false;
+    verifying = false;
     stopTimer();
     codeController.dispose();
-    return result ?? false;
+    return result;
   }
 }
