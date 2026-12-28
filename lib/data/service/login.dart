@@ -117,7 +117,7 @@ class LoginService {
     }
 
     // 解析登录页面，获取 aesKey 和 execution
-    final parseLoginHtmlResult = _parseLoginHtml(resp.data);
+    final parseLoginHtmlResult = _parseLoginHtml(resp.data is String ? resp.data as String : '');
     final aesKey = parseLoginHtmlResult["aesKey"];
     final execution = parseLoginHtmlResult["execution"];
 
@@ -242,9 +242,25 @@ class LoginService {
     }
   }
 
+  static Map<String, dynamic> _parseJsonMap(dynamic raw) {
+    if (raw is Map) {
+      return Map<String, dynamic>.from(raw);
+    }
+    final text = raw?.toString().trim() ?? '';
+    if (text.isEmpty || (!text.startsWith('{') && !text.startsWith('['))) {
+      throw UnsupportedCasPageException('认证服务返回异常响应，请改用网页登录');
+    }
+    final decoded = jsonDecode(text);
+    if (decoded is Map) {
+      return Map<String, dynamic>.from(decoded);
+    }
+    throw UnsupportedCasPageException('认证服务返回格式异常，请改用网页登录');
+  }
+
   static Future<DynamicCodeResponse> sendDynamicCode({
     required Dio dio,
     required String username,
+    CancelToken? cancelToken,
   }) async {
     final resp = await dio.post(
       "authserver/dynamicCode/getDynamicCodeByReauth.do",
@@ -252,22 +268,20 @@ class LoginService {
         "userName": username,
         "authCodeTypeName": "reAuthDynamicCodeType",
       },
+      cancelToken: cancelToken,
       options: Options(
         contentType: Headers.formUrlEncodedContentType,
         responseType: ResponseType.plain,
       ),
     );
 
-    final dynamic raw = resp.data;
-    final Map<String, dynamic> data = raw is Map
-        ? Map<String, dynamic>.from(raw as Map)
-        : Map<String, dynamic>.from(jsonDecode(raw.toString()));
-    return DynamicCodeResponse.fromJson(data);
+    return DynamicCodeResponse.fromJson(_parseJsonMap(resp.data));
   }
 
   static Future<ReAuthResponse> reAuthCheck({
     required Dio dio,
     required String code,
+    CancelToken? cancelToken,
   }) async {
     final resp = await dio.post(
       "authserver/reAuthCheck/reAuthSubmit.do",
@@ -283,17 +297,14 @@ class LoginService {
         "otpCode": "",
         "skipTmpReAuth": true,
       },
+      cancelToken: cancelToken,
       options: Options(
         contentType: Headers.formUrlEncodedContentType,
-        responseType: ResponseType.json,
+        responseType: ResponseType.plain,
       ),
     );
 
-    final dynamic raw = resp.data;
-    final Map<String, dynamic> data = raw is Map
-        ? Map<String, dynamic>.from(raw as Map)
-        : Map<String, dynamic>.from(jsonDecode(raw.toString()));
-    return ReAuthResponse.fromJson(data);
+    return ReAuthResponse.fromJson(_parseJsonMap(resp.data));
   }
 }
 
