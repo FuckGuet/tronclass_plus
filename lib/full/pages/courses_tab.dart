@@ -467,10 +467,12 @@ class _CourseListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = switch (course.status) {
-      'ongoing' => TronColors.primary,
-      'notStarted' => TronColors.warning,
-      _ => TronColors.info,
+    final status = course.statusLabel;
+    final statusColor = switch (status) {
+      '进行中' => TronColors.primary,
+      '未开始' => TronColors.warning,
+      '已归档' => TronColors.info,
+      _ => TronColors.subtitle,
     };
 
     return TronCard(
@@ -519,7 +521,7 @@ class _CourseListCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          course.statusLabel,
+                          status,
                           style: TextStyle(
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
