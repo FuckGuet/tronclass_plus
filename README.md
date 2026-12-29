@@ -1,69 +1,120 @@
 # TronClass Plus
 
-TronClass Plus 是非官方的 Tronclass 客户端，主打签到、雷达点名、二维码签到等场景，同时提供多账号、Web
-门户和地图定位等工具，支持 Android / iOS / macOS / Windows / Web。
+[![Latest Release](https://img.shields.io/github/v/release/FuckGuet/tronclass_plus?color=00BBBD&label=Release)](https://github.com/FuckGuet/tronclass_plus/releases/latest)
+[![CI](https://github.com/FuckGuet/tronclass_plus/actions/workflows/ci.yaml/badge.svg)](https://github.com/FuckGuet/tronclass_plus/actions/workflows/ci.yaml)
+[![Flutter](https://img.shields.io/badge/Flutter-3.47%2B-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
+[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20iOS%20%7C%20Desktop%20%7C%20Web-4CAF50)](#下载与安装选型)
 
-最初是给桂电写的，现在**所有用畅课的学校都能用**：内置学校检索，选中后按该校自己的方式登录；桂电那条不用打开网页的账号密码直登通道仍然保留。
+TronClass Plus 是非官方的畅课（TronClass）全功能原生客户端 + Plus 增强工具集，主打签到、雷达点名、二维码签到、课程学习与多账号管理，支持 Android / iOS / macOS / Windows / Web。
+
+最初为桂林电子科技大学（GUET）编写，现在**所有使用畅课的高校均可使用**：内置学校检索，选中后自动按该校的认证方式登录；桂电免网页直登通道（含短信二次验证一步自动直登）依然保留。
+
+---
+
+## 下载与安装选型
+
+前往 **[GitHub Releases](https://github.com/FuckGuet/tronclass_plus/releases)** 下载对应安装包：
+
+| 安装包 | 参考体积 | 适用设备 |
+| --- | --- | --- |
+| `tronclass-android-v*-arm64-v8a.apk` | ~33 MB | **绝大多数现代 Android 手机首选** |
+| `tronclass-android-v*-armeabi-v7a.apk` | ~32 MB | 较老的 32 位 ARM Android 手机 |
+| `tronclass-android-v*-x86_64.apk` | ~33 MB | Android 模拟器 / x86 平板 |
+| `tronclass-android-v*-universal.apk` | ~64 MB | 全架构通用兼容包（不确定架构时可选） |
+
+> **提示**：自 **`2.0.6`** 起已启用固定正式签名密钥，支持在应用内直接**无损覆盖升级**，无需卸载重装，账号、会话与离线数据均完整保留。
+
+---
 
 ## 核心功能
 
-- **多学校支持**：搜学校 ➜ 选学校 ➜ 登录。接口地址、通知地址、身份认证配置都跟着选中的学校走，不再写死某一所。
-- **两种登录方式**，选完学校自动分流：
-    - 有统一身份认证的学校：打开该校自己的登录页面，账号密码、短信、扫码、企业微信怎么登都行；页面上浮一张**可拖动的账号密码卡片**，账号密码各能一键复制，并会**启发式自动填充**（认可见的密码框、按它前面的输入框找账号框，避开验证码/搜索框，只填不提交）。
-    - 没有统一身份认证的学校（公有云上的都是）：直接提交账号密码，需要验证码的会弹出验证码，点图可换一张。
-- **多账号管理**：会话按「学校 + 账号」隔离，登录态还在就**直接切换、不用重新登录**；列表显示姓名（学号）、所属学校、登录方式和登录态是否还在。
-- **加密备份**：一键导出 / 导入全部数据（账号、会话、cookie）。密码经 PBKDF2-HMAC-SHA256（12 万次迭代）派生密钥，AES-256-CBC 加密并附 HMAC 校验，先验后解，密码错或文件被改都能直接判出来。导出时可选保存到任意位置或分享出去。
-- **雷达点名助手**：动画反馈、状态提示，一键重试，异常信息清晰可见。
-- **地图定位**：MapLibre 矢量地图（瓦片来自 OpenFreeMap，数据是 OpenStreetMap）的地点选择器，支持逆地理编码、WGS84 ➜ GCJ-02 自动转换。
-- **Tronclass Web 入口**：内置 WebView 同步 Cookie、验证码弹窗、桌面/移动 UA 切换、缓存清理。
-- **二维码 / 数字签到**：独立页面快速扫码或填码，配合 ChangkeClient 完成后台请求。
+### 经典 Plus 增强能力
+- **多学校支持**：搜学校 ➜ 选学校 ➜ 登录。接口地址、通知地址、身份认证配置全部跟随所选学校动态切换。
+- **双通道登录分流**：
+  - 有统一身份认证的学校：打开该校登录页（支持账号密码、短信、扫码、企业微信等）；浮现**可拖动的账号密码卡片**，支持一键复制与**启发式自动填充**（避开验证码/搜索框，只填不提交）。
+  - 公有云学校：直接提交账号密码，如需验证码则弹出图形验证码框（点击图片可刷新）。
+  - **桂电免网页直登**：保留原生 CAS 直登通道，支持图形验证码与**短信二次验证一步自动直登**（验证后自动清理陈旧 `JSESSIONID`/`route`、保留 `CASTGC` 与信任设备指纹），异常时可一键平滑回退网页登录。
+- **多账号管理**：会话按「学校 + 账号」隔离，登录态有效时**直接秒切、无需重登**；展示姓名、学号、所属学校、登录方式与登录态。
+- **加密备份**：一键导出 / 导入全部数据（账号、会话、Cookie）。密码经 PBKDF2-HMAC-SHA256（12 万次迭代）派生密钥，AES-256-CBC 加密并附 HMAC 校验（先验后解）。
+- **雷达 / 二维码 / 数字签到**：基于 `wxscan_live`（Rust `wechat_qrcode` 实现）的高灵敏扫码、雷达动画重试提示与数字码快速输入。
+- **地图定位**：MapLibre 矢量地图（OpenFreeMap / OpenStreetMap），支持逆地理编码与 WGS84 ➜ GCJ-02 自动转换。
+- **TronClass Web 门户**：内置 WebView 同步 Cookie、验证码弹窗、桌面/移动 UA 切换与缓存清理。
 
-## 全功能原生客户端新增特性（Unified Native TronClass）
+### 统一原生畅课 2.17.0 壳层
+- **统一四栏原生壳层（首页 / 课程 / 通知 / 我的）**：还原 58dp 底部导航栏、红点角标与返回栈体验，直连全部 Plus 签到、切号与备份入口。
+- **焕新首页**：顶栏展示学校、问候语、签到历史与切号入口；双渐变「扫码 / 签到」卡片自带进行中签到角标与实时提醒条；内置学校公告轮播、`我的课表 / 全部待办 / 加入课程 / 签到记录` 快捷入口、最近访问课程与待办清单。
+- **课程列表与筛选**：按学年、学期、状态筛选课程，支持搜索与扫码/输入码加入课程。
+- **1:1 服务端驱动课程导航矩阵**：课程详情页由 `GET /api/courses/:id/nav-setting` 动态驱动三分组四列圆标按钮（`课程信息` / `课件活动` / `教学成果`），按原版移动端白名单过滤不支持的扩展项。
+- **21 个原生业务子页面**：覆盖章节、公告、课程信息/大纲、班级成员、课件、作业（合并提交状态与原生附件下载）、测试（`subjects-summary` 与交卷记录）、讨论版块与发帖回复、互动统一时间线、原生投票（提交与结果柱状进度条）、原生课堂反馈、互动参与明细、点名记录、问卷、直录播、练习本、课堂报告、分组学习、加权成绩明细、学习分析、课堂表现。
+- **课件阅读进度同步与批量上报**：打开详情、外链、下载保存课件/附件时调用 `POST /api/course/activities-read/:id`（下载附带 `upload_id`）同步完成态；课件页内置面向本地调试的「批量上报」模式。
+- **原生 SAF 头像上传与资料编辑**：复用 `tronclass/storage_access` SAF 通道新增 `openImage`，实现头像预览上传、姓名/邮箱/手机号编辑及学号/院系/角色展示。
+- **通知中心升级**：新增「签到」分类胶囊与学校公告入口，点击签到通知直达 Plus 签到页。
+- **内置离线引擎纯兜底化**：仅在右上角菜单提供少数复杂场景的兜底视图。
 
-在完整保留上述全部 Plus 核心功能的基础上，新增高度贴近原版畅课 2.17.0 的统一 Flutter 原生客户端壳层：
+### 2.0.10 最新增强特性
+- **应用内下载管理与一键转发**：「我的下载」集中管理课件、作业附件、公告附件，支持搜索、按类型筛选、单文件与多选批量一键转发给 **QQ / 微信 / WPS** 及另存到设备。
+- **应用内直接更新（国内多节点加速 + 系统后台保活）**：
+  - 每次冷启动自动静默检测：多镜像并发竞速拉取 Release 的 `latest.json` 清单（6s 超时，命中即取消其余请求），告别 GitHub API 限流，并在全部失败时平滑回退到 GitHub API。
+  - 下载前自动发起 `Range: bytes=0-0` 并发测速，优选最快的国内加速节点（`ghfast.top` / `gh-proxy.com` / `hk.gh-proxy.com` / `ghproxy.net` / GitHub 直连）；失败节点自动加入黑名单，重试自动切换。
+  - Android 端接入原生 `DownloadManager` 后台托管下载：支持通知栏实时进度、收起弹窗「后台下载」与任务持久化（切后台、锁屏、App 被杀重启后均可无缝续接或直接触发安装），安装前经目录白名单与包名校验。
+- **校园高频体验增强**：课表离线缓存（弱网/断网秒开）、成绩变动顶部高亮提醒、本地签到历史记录、全界面深色模式完整适配。
+- **安全与稳定性加固**：
+  - **Android Keystore 硬件级密钥封装**：零插件通过原生通道实现 AES-256-GCM 主密钥封装，保护本地账号凭据密文。
+  - **桂电 CAS 认证加固**：ASCII IV、登录前清理 `JSESSIONID`/`route` 并保留 `CASTGC` 与信任设备指纹、401/取消验证码即时止损防风控、短信二次验证一步直登 + 网页兜底。
+  - **本地离线引擎安全防护**：同源 CORS 拦截与 10 分钟空闲自动回收。
+  - **SAF 文件大小预检**：读取流带上限校验，防止大文件 OOM。
+  - **全仓零死代码 & 零 `analyze` 警告**：移除零引用的 `lib/http/proxy/`（彻底清除 `badCertificateCallback` 遗留），清零全仓 `error / warning / info`。
 
-- **统一四栏原生壳层（首页 / 课程 / 通知 / 我的）**：还原畅课 2.17.0 的 58dp 底部导航栏、红点角标与返回栈体验，直连全部 Plus 签到、切号与加密备份入口，无需在两套页面间割裂跳转。
-- **焕新首页**：顶栏展示学校、问候语、签到历史与切号入口；双渐变「扫码 / 签到」卡片自带进行中签到角标与实时提醒条；内置学校公告轮播、`我的课表 / 全部待办 / 加入课程 / 签到记录` 快捷入口、最近访问课程横向卡片与待办清单。
-- **课程列表与筛选**：支持按学年、学期、状态筛选课程，提供搜索与扫码/输入码加入课程入口。
-- **1:1 服务端驱动课程导航矩阵**：课程详情页由 `GET /api/courses/:id/nav-setting` 动态驱动三分组四列圆标按钮（`课程信息` / `课件活动` / `教学成果`），并按原版移动端白名单自动过滤不支持的裸扩展项（如 `extension_app`）；顶部 Hero Banner 内置 Plus 快捷签到入口，不挤占原版矩阵顺序。
-- **21 个原生业务子页面**：覆盖章节（章→节→活动与完成态）、公告、课程信息/大纲、班级成员、课件、作业（合并提交状态与原生附件下载）、测试（题型结构 `subjects-summary` 与交卷记录）、讨论版块与发帖回复、互动统一时间线、原生投票（单选/多选/判断提交与结果柱状进度条）、原生课堂反馈（列表与底部提交）、互动参与明细、点名记录（出勤统计 + Plus 快捷签到）、问卷、直录播、练习本、课堂报告、分组学习、加权成绩明细、学习分析、课堂表现。
-- **课件阅读进度同步与本地批量测试工具**：正常打开详情、打开外链、下载保存课件/附件时真实调用 `POST /api/course/activities-read/:id`（下载附带 `upload_id`）同步完成态；并在课件页提供面向本地调试验证的「批量上报」模式（全选可上报 / 全选本页 / 串行进度条 / 自动跳过已完成 / 失败原因明细与重试失败项）。
-- **原生 SAF 头像上传与资料编辑**：复用已有 `tronclass/storage_access` SAF 方法通道新增 `openImage`（零新增插件、无需存储权限），配合畅课两步上传协议与 `PUT /api/user/avatar` 实现头像预览上传、姓名/邮箱/手机号编辑及学号/院系/角色展示。
-- **通知中心升级**：新增「签到」分类胶囊与学校公告入口，点击签到通知可直达 Plus 签到页。
-- **内置离线引擎纯兜底化**：详情页不再在正文突出「在内置引擎中打开」，改为收进右上角菜单作为少数复杂场景的兜底视图。
+---
 
 ## 关于设备标识
 
-请求头里的机型、系统版本、build 号以及签到用的 deviceId，都是**每个账号首次使用时随机生成一次、之后固定**，不读取本机任何真实设备信息：同一个账号始终表现为同一台设备（本来就该这样），不同账号之间也看不出关联。
+请求头里的机型、系统版本、build 号以及签到用的 `deviceId`，都是**每个账号首次使用时随机生成一次、之后固定**，不读取本机任何真实设备信息：同一个账号始终表现为同一台设备，不同账号之间也看不出关联。
 
-## 踩坑记录
+---
 
-- **扫码用 [wxscan](https://github.com/wilinz/wxscan)（`wxscan_live`）**：CNN 检测 + 超分的 `wechat_qrcode` Rust 实现，小码、远码都能读。需要本机装有 rustup（首次构建时 build hook 自己编译 Rust 并拉 TFLite 库），CNN 权重放在 `assets/models/`（来自 [wxscan-weights](https://github.com/wilinz/wxscan-weights)），缺权重只是掉检测率，不会构建失败。
-- **AGP 9 下选不了文件**：`file_picker` 和官方 `file_selector` 的 Android 端都要求 `android.builtInKotlin=true`，而本工程是 AGP 9 且一堆插件仍在自己 apply KGP，开了会连锁失败。备份的存取因此没引第三方依赖，直接在 `MainActivity.kt` 里走系统 SAF（`tronclass/storage_access` 方法通道），选文件和选保存位置都交给系统，App 也不需要存储权限。
-- **提示别用 `Get.snackbar`**：它会往路由栈里压一层，紧跟其后的 `Get.back()` 弹掉的是这层提示而不是页面——表现就是「明明登录成功了，页面却一动不动」。统一用 fluttertoast。
+## 踩坑记录与零插件原生通道实践
 
-## 下载
-[https://github.com/FuckGuet/tronclass_plus/releases](https://github.com/FuckGuet/tronclass_plus/releases)
+- **扫码用 [wxscan](https://github.com/wilinz/wxscan)（`wxscan_live`）**：CNN 检测 + 超分的 `wechat_qrcode` Rust 实现，小码、远码都能读。需本机安装 `rustup`（首次构建由 build hook 编译 Rust 并拉取 TFLite 库）；CNN 权重位于 `assets/models/`（来自 [wxscan-weights](https://github.com/wilinz/wxscan-weights)）。
+- **AGP 9 下避免引入冲突的文件/加密插件**：`file_picker`、`file_selector` 等 Android 端要求 `android.builtInKotlin=true`，而工程内部分插件仍自行 apply KGP，开启会连锁失败。
+- **零插件原生通道统一实践**：在 `MainActivity.kt` 中零第三方原生插件自建三条干净的 MethodChannel：
+  - `tronclass/storage_access`：基于系统 SAF 实现 `openDocument`、`openImage`、`createDocument`（带文件大小预检，无需存储权限）。
+  - `tronclass/secure_keystore`：基于 `AndroidKeyStore` 实现 AES-256-GCM `wrapKey` / `unwrapKey` 硬件级主密钥封装。
+  - `tronclass/app_update`：获取版本与 ABI、安装未知应用权限引导、原生 `DownloadManager` 后台下载托管（`startBackgroundDownload` / `queryDownloadStatus` / `cancelBackgroundDownload`）以及独立 `FileProvider` 白名单 + 包名校验安装器。
+- **提示别用 `Get.snackbar`**：它会往路由栈里压一层，紧跟其后的 `Get.back()` 弹掉的是提示而不是页面，导致「登录成功却一动不动」。本项目统一使用 `fluttertoast`。
 
-## 开发
+---
 
-1. 安装 Flutter 3.47.0+（建议使用 fvm 管理），并确保 `rustup` 在 PATH 里（wxscan 的 build hook 首次构建要编 Rust）
-2. 执行 `flutter pub get` 拉取依赖
-3. 根据目标平台运行：`flutter run -d android` / `-d ios` / `-d macos` / `-d windows` / `-d chrome`
-4. 如需地图或 Web 功能，请确认本地网络可访问对应服务（中国大陆地区可能需要科学上网）
+## 开发、测试与 CI/CD
+
+1. 安装 Flutter 3.47.0+（建议 fvm 管理），并确保 `rustup` 在 `PATH` 中。
+2. 执行 `flutter pub get` 拉取依赖。
+3. 运行应用：`flutter run -d android` / `-d ios` / `-d macos` / `-d windows` / `-d chrome`。
+4. 质量校验：`flutter analyze` 与 `flutter test`。
+
+### CI 门禁与自动发布
+- **严格 CI 门禁（`.github/workflows/ci.yaml`）**：每次推送 `main` 与 PR 均执行严格 `flutter analyze`（**0 error / 0 warning / 0 info**）与全部 **15** 套单元/组件测试。
+- **Android 自动发版（`.github/workflows/release_android.yaml`）**：推送版本 Tag 后自动构建 `arm64-v8a` / `armeabi-v7a` / `x86_64` / `universal` 四个 APK，使用固定密钥签名，并自动基于上一个 Tag 生成 `latest.json` 更新清单上传至 GitHub Release。
+  - Release 正式签名需在仓库 Secrets 中配置以下 3 项：`ANDROID_KEY_BASE64`、`ANDROID_KS_PASS`、`ANDROID_KEY_ALIAS`（未配置时会回退生成临时自签名密钥）。
+
+---
 
 ## 依赖栈
 
 - Flutter + GetX 状态管理
-- webview_flutter / maplibre_gl / geolocator / geocoding
-- encrypt + get_storage 密钥存储
-- wxscan_live 扫码（wechat_qrcode 的 Rust 实现）
-- dio, share_plus, permission_handler 等常用插件
+- `webview_flutter` / `maplibre_gl` / `geolocator` / `geocoding`
+- `encrypt` / `pointycastle` / `get_storage`
+- `wxscan_live` 扫码（`wechat_qrcode` 的 Rust 实现）
+- `dio`、`share_plus`、`permission_handler`、`url_launcher` 等
+
+---
 
 ## TODO
 
-1. 公有云学校（账号密码直登那条）缺真实账号验证，目前只做过静态分析和联调准备。
-2. 同一域名下多所公有云学校来回切换时，服务端是否接受各自留存的会话，还需实测。
+1. 公有云学校（账号密码直登路径）缺真实账号验证，目前已完成静态分析与联调准备。
+2. 同一域名下多所公有云学校切换时，服务端是否接受各自留存的会话仍需实测。
+
+---
 
 ## 截图
 
@@ -83,105 +134,94 @@ TronClass Plus 是非官方的 Tronclass 客户端，主打签到、雷达点名
 | --- | --- |
 | ![Radar](screenshot/Screenshot_20251113_023442.png) | ![Map](screenshot/Screenshot_20251113_031906.png) |
 
-------
+---
 
 ## English
 
-TronClass Plus is an unofficial Flutter client that streamlines everyday campus tasks. It focuses on
-fast sign-ins, radar rollcalls, QR check-ins, and a polished multi-account experience across
-Android, iOS, macOS, Windows, and the web.
+TronClass Plus is an unofficial Flutter client for TronClass that brings together fast classroom check-ins, radar/QR/number rollcalls, a full native course experience, and multi-account management across Android, iOS, macOS, Windows, and Web.
 
-It started out for a single school, but **works with any school on TronClass** now: search for your
-school, pick it, and sign in the way that school supports. The original password-only shortcut for
-Guilin University of Electronic Technology is still there.
+Originally built for Guilin University of Electronic Technology (GUET), it **supports any school running TronClass**: search for your school, pick it, and sign in via that school's own flow. The direct password sign-in shortcut for GUET (with one-step SMS MFA recovery) is still preserved.
 
-## Key Features
+### Download & APK Selection
 
-- **Any School** – Built-in school search. API host, notification host and identity settings all
-  follow the selected school instead of being hard-coded.
-- **Two Sign-in Paths**, picked automatically once you choose a school:
-    - Schools with a unified identity provider: their own sign-in page opens, so password, SMS, QR
-      and enterprise IM all keep working. A **draggable credential card** floats above the page with
-      one-tap copy for account and password, plus **heuristic autofill** (finds the visible password
-      field, takes the input before it as the account field, skips captcha/search boxes, and only
-      fills — never submits).
-    - Schools without one (everything on the shared cloud): account and password are submitted
-      directly, with a captcha dialog where required (tap the image for a new one).
-- **Multi-Account Switcher** – Sessions are isolated per *school + account*, so switching to an
-  account whose session is still alive takes no re-login at all. The list shows the person's name,
-  school, sign-in method and whether the session is still valid.
-- **Encrypted Backup** – Export/import everything (accounts, sessions, cookies) in one file. The
-  password is stretched with PBKDF2-HMAC-SHA256 (120k iterations), the payload is AES-256-CBC
-  encrypted and HMAC-authenticated, and the MAC is verified *before* decryption, so a wrong password
-  or a tampered file is reported as such. Save anywhere or share it out.
-- **Radar Rollcall Assistant** – Visual radar animation with retry guidance and backend status
-  tracking.
-- **Interactive Map Picker** – Choose rollcall coordinates on MapLibre vector tiles (served by OpenFreeMap, OpenStreetMap data), reverse-geocode
-  addresses, and automatically convert WGS84 ➜ GCJ-02 before submission.
-- **Tronclass Web Portal** – Built-in WebView (webview_flutter) with cookie sync, captcha handling,
-  user-agent switching, and cache cleaning.
-- **QR & Number Rollcalls** – Dedicated workflows for fast classroom check-ins, including scanning
-  and manual code entry.
-- **Toast & Notification Helpers** – Custom toast utility, localized messaging, and graceful error
-  states.
-- **Unified Native TronClass 2.17.0 Shell** – Rebuilt Flutter 4-tab shell (Home, Courses, Notifications, Profile) integrating every Plus tool alongside native course workflows, live ongoing rollcall strip, announcement ticker, course filters, and notification category chips.
-- **Server-Driven Course Grid & 21 Native Sub-Pages** – Dynamically mirrors `GET /api/courses/:id/nav-setting` with official mobile allow-list filtering (hiding raw unsupported keys like `extension_app`). Includes native pages for chapters, bulletins, outline, members, courseware (with genuine `activities-read` sync + local batch testing report tool with retry), homework, exams, forums, unified interactions timeline, native voting/feedback/detail pages, rollcall records, questionnaires, live/recorded streams, correction books, in-class reports, groups, weighted scores, analytics, and performance.
-- **Native Avatar Upload via SAF** – Extends the existing `tronclass/storage_access` SAF channel with `openImage` (no extra plugins or storage permissions) and implements TronClass's two-step upload + `PUT /api/user/avatar` inside `ProfileEditPage`.
+Download from **[GitHub Releases](https://github.com/FuckGuet/tronclass_plus/releases)**:
 
-## About Device Identifiers
+| APK | Approx. Size | Best For |
+| --- | --- | --- |
+| `tronclass-android-v*-arm64-v8a.apk` | ~33 MB | **Most modern Android phones (recommended)** |
+| `tronclass-android-v*-armeabi-v7a.apk` | ~32 MB | Older 32-bit ARM Android phones |
+| `tronclass-android-v*-x86_64.apk` | ~33 MB | Android emulators / x86 tablets |
+| `tronclass-android-v*-universal.apk` | ~64 MB | Universal fallback package |
 
-The device model, OS version and build number in the request headers, along with the `deviceId` sent
-with rollcall check-ins, are **generated randomly once per account and then kept stable**. Nothing is
-read from the real device: one account always looks like the same phone (as it should), and two
-accounts never look related.
+Starting from **`2.0.6`**, releases are signed with a persistent release keystore, so in-app upgrades install cleanly over previous versions without losing accounts or cached data.
 
-## Getting Started
+### Key Features
 
-1. **Environment** – Install Flutter 3.47.0+ with fvm (`fvm install 3.47.0`) and ensure `rustup` is in PATH.
-2. **Dependencies** – `flutter pub get`
-3. **Platform Setup**
-    - Android: `flutter run -d android`
-    - iOS: `cd ios && pod install && cd ..`
-    - Desktop/Web: `flutter run -d macos` / `-d windows` / `-d chrome`
-4. **Config** – Ensure `assets/` and `fonts/` listed in `pubspec.yaml` are kept in sync when adding
-   images or localization files.
+- **Any School & Dual Sign-In Paths** – Built-in school search. Schools with a unified identity provider open their native login page with a draggable credential card and heuristic autofill; shared-cloud schools use direct password + captcha sign-in; GUET retains direct CAS login with automatic stale-cookie cleanup (`JSESSIONID`/`route`) while preserving `CASTGC` and trusted device fingerprints, plus one-step SMS MFA login and web fallback.
+- **Multi-Account Switcher & Encrypted Backup** – Isolated per *school + account* sessions. Export/import everything using PBKDF2-HMAC-SHA256 (120k iterations) + AES-256-CBC + HMAC-verified backups.
+- **Radar, QR & Number Rollcalls + Map Picker** – `wxscan_live` (Rust `wechat_qrcode`) scanner, radar retry assistant, MapLibre vector picker (OpenFreeMap / OSM) with reverse geocoding and WGS84 ➜ GCJ-02 conversion.
+- **Unified Native TronClass 2.17.0 Shell** – 4-tab native shell (Home, Courses, Notifications, Profile), server-driven course navigation grid (`nav-setting`), and 21 native business sub-pages including courseware (`activities-read` sync + batch testing tool), homework, exams, forums, interactions, voting, feedback, rollcall records, scores, analytics, and performance.
+- **In-App Downloads & One-Tap Share** – Centralized "My Downloads" manager for courseware, homework attachments, and bulletin files with search, category filters, and single/batch sharing to **QQ / WeChat / WPS** or saving to device.
+- **In-App Self-Updater (Multi-Mirror Racing + Background Download)** – Silent check on every cold launch by racing mirrors for `latest.json` (with GitHub API fallback). Automatically probes mirrors (`Range: bytes=0-0`) to select the fastest endpoint, tracks failed nodes for automatic failover, and delegates downloads to Android's native `DownloadManager` with persistent task resumption across app restarts and strict path + package-name verification before installation.
+- **Campus Productivity & Dark Mode** – Offline timetable cache, score change highlights, local rollcall history, and full dark theme support.
+- **Security & Stability** – Hardware-backed **Android Keystore** (AES-256-GCM) key wrapping via native channel, local offline engine same-origin CORS guard with 10-minute idle shutdown, SAF stream size limits against OOM, removal of dead `lib/http/proxy/` (`badCertificateCallback`), and zero `flutter analyze` issues enforced in CI.
 
-## Project Structure
+### About Device Identifiers
 
-```
+The device model, OS version, build number in headers, and check-in `deviceId` are **randomly generated once per account and then kept stable**. Nothing is read from the physical device.
+
+### Getting Started
+
+1. Install Flutter 3.47.0+ (fvm recommended) and ensure `rustup` is in `PATH`.
+2. Run `flutter pub get`.
+3. Launch with `flutter run -d android` / `-d ios` / `-d macos` / `-d windows` / `-d chrome`.
+4. Verify with `flutter analyze` and `flutter test`.
+
+### Project Structure
+
+```text
 lib/
-├── auth/              # 登录页、账号管理、两条登录流程与凭据卡片
-│   ├── generic_login.dart      # 统一身份认证：认证页取 code ➜ 换 token ➜ 换会话
-│   ├── public_login.dart       # 账号密码直登（含验证码）
-│   ├── login_session.dart      # 两条流程共用的收尾与错误翻译
-│   ├── credential_card.dart    # 认证页上可拖动、可复制的账号密码卡片
-│   ├── autofill_script.dart    # 启发式自动填充脚本
-│   └── org_search_page.dart    # 学校检索
-├── data/              # 网络客户端、接口服务、存储
-│   ├── changke_client.dart     # 按「学校 + 账号」隔离的会话与 CookieJar
-│   ├── org_store.dart          # 当前选中的学校
-│   ├── user_agent.dart         # 每账号固定的设备标识与请求头
-│   └── backup/                 # 加密导入导出 + 系统 SAF 通道（含 openImage 选图）
-├── full/              # 统一原生畅课 2.17.0 壳层与 21 个业务子页面
-│   ├── config/                 # Plus 签到桥接与行为配置
-│   ├── data/                   # 畅课 API 服务层与防御性数据模型
-│   ├── engine/                 # 内置离线 JS 引擎兜底视图
-│   ├── pages/                  # 四大 Tab、课程导航矩阵、21 个子页面、个人资料与头像页
-│   ├── theme/                  # 对齐原版的配色与通用组件
-│   └── widgets/                # 富文本 HTML 渲染等组件
-├── tronclass/         # 功能页面（雷达、二维码、数字签到、历史记录）
-├── utils/             # 坐标转换等工具
-└── webview/           # 带 Cookie 同步和验证码处理的 WebView 封装
+├── auth/                    # Login, multi-account switcher, CAS/WebView flows, Keystore wrapper
+│   ├── generic_login.dart        # Unified IdP WebView flow (code -> token -> session)
+│   ├── public_login.dart         # Direct password + captcha flow
+│   ├── login_session.dart        # Shared session finalization & error translation
+│   ├── credential_card.dart      # Draggable copy/autofill credential overlay
+│   ├── autofill_script.dart      # Heuristic form autofill script
+│   ├── secure_key_wrapper.dart   # Android Keystore AES-256-GCM key wrapping
+│   └── org_search_page.dart      # School search page
+├── data/                    # Networking, services, storage & encrypted backup
+│   ├── changke_client.dart       # Per school+account isolated Dio & CookieJar
+│   ├── org_store.dart            # Selected school config
+│   ├── user_agent.dart           # Per-account stable device profile & headers
+│   └── backup/                   # Encrypted backup + SAF channel bridge
+├── full/                    # Unified native TronClass 2.17.0 shell & 21 sub-pages
+│   ├── config/                   # Plus rollcall bridge & feature config
+│   ├── data/
+│   │   ├── api/                  # Modularized TronClass API services
+│   │   ├── models/               # Defensive data models
+│   │   ├── downloaded_files_storage.dart  # Local downloads index & metadata
+│   │   ├── timetable_cache_storage.dart   # Offline timetable cache
+│   │   └── score_snapshot_storage.dart    # Score diff snapshot storage
+│   ├── engine/                   # Offline JS engine fallback (CORS + idle GC)
+│   ├── pages/
+│   │   ├── course/               # Course detail sub-pages (21 native modules)
+│   │   └── ...                   # 4 tabs, downloads manager, timetable, todos, profile
+│   ├── theme/                    # Light/dark TronClass color tokens & widgets
+│   └── widgets/                  # Rich HTML rendering & shared components
+├── tronclass/               # Classic Plus features (radar, QR, number rollcall, history)
+├── update/                  # Multi-mirror latest.json racing, probing & DownloadManager updater
+│   ├── app_update_service.dart
+│   └── app_update_dialog.dart
+├── utils/                   # Coordinate conversion & helpers
+└── webview/                 # Cookie-synced WebView portal
+test/                        # 15 unit & widget test suites
 ```
 
-## Tech Stack
+### CI/CD
 
-- **Flutter + GetX** for reactive state and navigation
-- **webview_flutter** for the embedded Tronclass portal
-- **maplibre_gl + geolocator + geocoding** for selecting and reverse-geocoding locations
-- **encrypt + pointycastle + get_storage** for secure multi-account storage and encrypted backups
-- **share_plus, permission_handler, dio** for platform capabilities and networking
+- **CI (`.github/workflows/ci.yaml`)**: Strict `flutter analyze` (0 errors / 0 warnings / 0 infos) and all 15 test suites on `main` pushes and pull requests.
+- **Release (`.github/workflows/release_android.yaml`)**: Builds signed `arm64-v8a`, `armeabi-v7a`, `x86_64`, and `universal` APKs plus `latest.json` on version tags. Configure repository secrets `ANDROID_KEY_BASE64`, `ANDROID_KS_PASS`, and `ANDROID_KEY_ALIAS` for persistent signing.
 
-------
+---
 
 欢迎 Issue / PR 交流改进，祝使用愉快!
