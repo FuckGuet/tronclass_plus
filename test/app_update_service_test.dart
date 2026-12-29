@@ -107,4 +107,89 @@ void main() {
       expect(missing.total, 0);
     });
   });
+
+  group('latest.json 清单与多节点加速', () {
+    const current = AppVersionInfo(
+      versionName: '2.0.8',
+      versionCode: 19,
+      supportedAbis: ['arm64-v8a', 'armeabi-v7a'],
+    );
+    final manifest = <String, dynamic>{
+      'version': '2.0.9',
+      'versionCode': 20,
+      'htmlUrl': 'https://github.com/FuckGuet/tronclass_plus/releases/tag/2.0.9',
+      'notes': '- 新增多节点加速',
+      'assets': [
+        {
+          'name': 'tronclass-android-v2.0.9-armeabi-v7a.apk',
+          'size': 2000,
+          'downloadUrl':
+              'https://github.com/FuckGuet/tronclass_plus/releases/download/2.0.9/tronclass-android-v2.0.9-armeabi-v7a.apk',
+        },
+        {
+          'name': 'tronclass-android-v2.0.9-arm64-v8a.apk',
+          'size': 3000,
+          'downloadUrl':
+              'https://github.com/FuckGuet/tronclass_plus/releases/download/2.0.9/tronclass-android-v2.0.9-arm64-v8a.apk',
+        },
+      ],
+    };
+
+    test('parseLatestManifest 正常解析新版本并匹配 ABI', () {
+      final info = AppUpdateService.parseLatestManifest(manifest, current);
+      expect(info, isNotNull);
+      expect(info!.latestVersion, '2.0.9');
+      expect(info.matchedAbi, 'arm64-v8a');
+      expect(info.asset.size, 3000);
+      expect(info.releaseNotes, '- 新增多节点加速');
+    });
+
+    test('parseLatestManifest 旧版本或同版本返回 null', () {
+      final same = Map<String, dynamic>.from(manifest)..['version'] = '2.0.8';
+      final older = Map<String, dynamic>.from(manifest)..['version'] = '2.0.7';
+      expect(AppUpdateService.parseLatestManifest(same, current), isNull);
+      expect(AppUpdateService.parseLatestManifest(older, current), isNull);
+    });
+
+    test('parseLatestManifest 缺少有效 APK 抛 FormatException', () {
+      final emptyAssets = Map<String, dynamic>.from(manifest)..['assets'] = [];
+      expect(
+        () => AppUpdateService.parseLatestManifest(emptyAssets, current),
+        throwsFormatException,
+      );
+    });
+
+    test('buildDownloadUrl 支持指定 DownloadMirror', () {
+      const raw =
+          'https://github.com/FuckGuet/tronclass_plus/releases/download/2.0.9/app.apk';
+      const ghProxy = DownloadMirror(
+        id: 'gh-proxy',
+        label: 'gh-proxy.com',
+        prefix: 'https://gh-proxy.com/',
+      );
+      expect(
+        AppUpdateService.buildDownloadUrl(raw, mirror: ghProxy),
+        'https://gh-proxy.com/$raw',
+      );
+      expect(
+        AppUpdateService.buildDownloadUrl(
+          raw,
+          useMirror: true,
+          mirror: AppUpdateService.directMirror,
+        ),
+        raw,
+      );
+    });
+
+    test('selectFastestMirror 当 allowMirrors 为 false 时直接返回 direct', () async {
+      const raw =
+          'https://github.com/FuckGuet/tronclass_plus/releases/download/2.0.9/app.apk';
+      final selected = await AppUpdateService.selectFastestMirror(
+        raw,
+        allowMirrors: false,
+      );
+      expect(selected.id, 'direct');
+      expect(selected.isDirect, isTrue);
+    });
+  });
 }

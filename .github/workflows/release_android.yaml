@@ -141,10 +141,64 @@ jobs:
           fi
           ls -lh build/app/outputs/my-release/
 
+      - name: Generate latest.json manifest
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          with open("pubspec.yaml", "r", encoding="utf-8") as f:
+              content = f.read()
+          m = re.search(r"^version:\s*([^\s+]+)(?:\+(\d+))?", content, re.MULTILINE)
+          version = os.environ.get("PUBSPEC_VERSION") or (m.group(1) if m else "0.0.0")
+          version_code = int(m.group(2)) if (m and m.group(2)) else 0
+
+          notes = ""
+          try:
+              prev_tag = subprocess.run(
+                  ["git", "describe", "--tags", "--abbrev=0", "HEAD^"],
+                  capture_output=True, text=True, check=False
+              ).stdout.strip()
+              rev_range = f"{prev_tag}..HEAD" if prev_tag else "HEAD"
+              notes = subprocess.run(
+                  ["git", "log", rev_range, "--no-merges", "--pretty=format:- %s", "-n", "15"],
+                  capture_output=True, text=True, check=False
+              ).stdout.strip()
+          except Exception:
+              notes = ""
+          if not notes:
+              notes = "常规功能优化与问题修复"
+
+          release_dir = Path("build/app/outputs/my-release")
+          assets = []
+          for apk in sorted(release_dir.glob("*.apk")):
+              assets.append({
+                  "name": apk.name,
+                  "size": apk.stat().st_size,
+                  "downloadUrl": f"https://github.com/FuckGuet/tronclass_plus/releases/download/{version}/{apk.name}",
+              })
+
+          manifest = {
+              "version": version,
+              "versionCode": version_code,
+              "htmlUrl": f"https://github.com/FuckGuet/tronclass_plus/releases/tag/{version}",
+              "notes": notes,
+              "assets": assets,
+          }
+          out_path = release_dir / "latest.json"
+          out_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(out_path.read_text(encoding="utf-8"))
+          PY
+
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: build/app/outputs/my-release/*.apk
+          files: |
+            build/app/outputs/my-release/*.apk
+            build/app/outputs/my-release/latest.json
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

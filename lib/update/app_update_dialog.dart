@@ -101,7 +101,10 @@ class AppUpdateDialog extends StatefulWidget {
 }
 
 class _AppUpdateDialogState extends State<AppUpdateDialog> {
-  bool _mirror = false;
+  bool _useSmartMirror = true;
+  DownloadMirror? _activeMirror;
+  final Set<String> _failedMirrorIds = {};
+  bool _probing = false;
   bool _permissionNeeded = false;
   bool _installing = false;
   String? _path;
@@ -183,10 +186,13 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
       if (progress.isFailed) {
         _stopPolling();
         AppUpdateService.clearActiveDownload();
+        if (_activeMirror != null) {
+          _failedMirrorIds.add(_activeMirror!.id);
+        }
         setState(() {
           _bgTask = null;
           _path = null;
-          _error = '后台下载失败，请切换加速节点重试，或在浏览器中下载。';
+          _error = '下载失败（已自动标记当前节点），点击重试将切换下一个加速节点，或在浏览器中下载。';
         });
         return;
       }
@@ -202,17 +208,39 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
   }
 
   Future<void> _download() async {
-    if (_token != null || _bgTask != null) return;
+    if (_token != null || _bgTask != null || _probing) return;
+    DownloadMirror selectedMirror = AppUpdateService.directMirror;
+    if (_useSmartMirror) {
+      setState(() {
+        _probing = true;
+        _error = null;
+      });
+      selectedMirror = await AppUpdateService.selectFastestMirror(
+        widget.info.asset.downloadUrl,
+        excludeIds: _failedMirrorIds,
+        allowMirrors: true,
+      );
+      if (!mounted) return;
+      setState(() {
+        _probing = false;
+        _activeMirror = selectedMirror;
+      });
+    } else {
+      setState(() {
+        _activeMirror = selectedMirror;
+        _error = null;
+      });
+    }
     if (AppUpdateService.isAndroid) {
       setState(() {
-        _error = null;
         _received = 0;
         _total = widget.info.asset.size;
       });
       try {
         final task = await AppUpdateService.startBackgroundDownload(
           widget.info,
-          useMirror: _mirror,
+          useMirror: _useSmartMirror,
+          mirror: selectedMirror,
         );
         if (!mounted) return;
         setState(() => _bgTask = task);
@@ -224,10 +252,10 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
         // 其他启动异常同样回退到前台流式下载兜底。
       }
     }
-    await _downloadForeground();
+    await _downloadForeground(selectedMirror);
   }
 
-  Future<void> _downloadForeground() async {
+  Future<void> _downloadForeground(DownloadMirror mirror) async {
     if (_token != null) return;
     final token = CancelToken();
     setState(() {
@@ -239,7 +267,8 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     try {
       final path = await AppUpdateService.downloadApk(
         widget.info,
-        useMirror: _mirror,
+        useMirror: _useSmartMirror,
+        mirror: mirror,
         cancelToken: token,
         onProgress: (received, total) {
           if (!mounted || token.isCancelled) return;
@@ -252,7 +281,10 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
       if (!mounted || token.isCancelled) return;
       _path = path;
     } catch (_) {
-      if (!token.isCancelled) _error = '下载失败，请切换加速节点重试，或在浏览器中下载。';
+      if (!token.isCancelled) {
+        _failedMirrorIds.add(mirror.id);
+        _error = '下载失败（已自动标记当前节点），点击重试将切换下一个加速节点，或在浏览器中下载。';
+      }
       return;
     } finally {
       if (mounted) setState(() => _token = null);
@@ -355,26 +387,39 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                 ),
               ),
               const SizedBox(height: 16),
-              if (downloading) ...[
+              if (_probing) ...[
+                const LinearProgressIndicator(),
+                const SizedBox(height: 8),
+                const Text('正在优选国内最快加速节点…'),
+              ] else if (downloading) ...[
                 LinearProgressIndicator(value: progress),
                 const SizedBox(height: 8),
                 Text(progress == null
                     ? '已下载 ${_size(_received)}'
                     : '${(progress * 100).floor()}% · ${_size(_received)} / ${_size(_total)}'),
+                if (_activeMirror != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    '节点：${_activeMirror!.label}',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ] else if (_permissionNeeded) ...[
                 const Text('请在系统设置中允许本应用安装未知应用，授权后返回继续。'),
                 TextButton(onPressed: _settings, child: const Text('前往系统设置')),
               ] else if (_path == null)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('使用国内加速节点下载'),
-                  subtitle: const Text('直连缓慢时开启（第三方镜像）'),
-                  value: _mirror,
-                  onChanged: (value) => setState(() => _mirror = value),
+                  title: const Text('国内智能加速下载（默认开启）'),
+                  subtitle: const Text('自动测速优选最快的国内节点，也可关闭直连 GitHub'),
+                  value: _useSmartMirror,
+                  onChanged: (value) => setState(() => _useSmartMirror = value),
                 ),
               if (_error != null)
                 Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
-              if (!downloading && !_installing)
+              if (!_probing && !downloading && !_installing)
                 TextButton(
                   onPressed: () => AppUpdateDialog._openBrowser(context, info.htmlUrl),
                   child: const Text('浏览器打开 Releases'),
@@ -397,6 +442,8 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
               onPressed: () => _token?.cancel(),
               child: const Text('取消下载'),
             )
+          else if (_probing)
+            const Text('正在测速…')
           else if (_installing)
             const Text('正在准备安装…')
           else ...[
