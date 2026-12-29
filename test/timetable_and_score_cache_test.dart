@@ -32,6 +32,9 @@ void main() {
   });
 
   tearDownAll(() async {
+    await getStorage.save();
+    await networkCacheStorage.save();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(pathProviderChannel, null);
     if (tempDir.existsSync()) {
