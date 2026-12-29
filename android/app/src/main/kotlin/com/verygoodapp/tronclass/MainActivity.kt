@@ -8,9 +8,12 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import android.app.Activity
+import android.app.DownloadManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import java.io.File
@@ -75,9 +78,115 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "startBackgroundDownload" -> {
+                    val url = requireNotNull(call.argument<String>("url")).trim()
+                    val fileName = requireNotNull(call.argument<String>("fileName")).trim()
+                    val title = call.argument<String>("title")?.takeIf { it.isNotBlank() }
+                        ?: "TronClass Plus 更新"
+                    require(url.startsWith("https://")) { "下载地址无效" }
+                    require(
+                        !fileName.contains("/") &&
+                            !fileName.contains("\\") &&
+                            fileName.endsWith(".apk", ignoreCase = true)
+                    ) { "安装包名称无效" }
+                    val extDownload = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                        ?: throw IllegalStateException("外部下载目录不可用")
+                    val updatesDir = File(extDownload, "updates").apply { mkdirs() }
+                    updatesDir.listFiles()?.forEach { existing ->
+                        if (existing.isFile && existing.extension.equals("apk", ignoreCase = true)) {
+                            existing.delete()
+                        }
+                    }
+                    val request = DownloadManager.Request(Uri.parse(url)).apply {
+                        setTitle(title)
+                        setDescription("正在后台下载新版本安装包")
+                        setMimeType("application/vnd.android.package-archive")
+                        setNotificationVisibility(
+                            DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+                        )
+                        setAllowedOverMetered(true)
+                        setAllowedOverRoaming(true)
+                        setDestinationInExternalFilesDir(
+                            this@MainActivity,
+                            Environment.DIRECTORY_DOWNLOADS,
+                            "updates/$fileName"
+                        )
+                    }
+                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    val id = dm.enqueue(request)
+                    result.success(mapOf(
+                        "downloadId" to id,
+                        "filePath" to File(updatesDir, fileName).canonicalPath
+                    ))
+                }
+                "queryDownloadStatus" -> {
+                    val id = requireNotNull(call.argument<Number>("downloadId")).toLong()
+                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    val statusMap = dm.query(DownloadManager.Query().setFilterById(id))?.use { cursor ->
+                        if (!cursor.moveToFirst()) {
+                            mapOf(
+                                "status" to "missing",
+                                "received" to 0L,
+                                "total" to 0L,
+                                "filePath" to "",
+                                "reason" to 0
+                            )
+                        } else {
+                            val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                            val receivedIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                            val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                            val reasonIdx = cursor.getColumnIndex(DownloadManager.COLUMN_REASON)
+                            val uriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                            val rawStatus = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
+                            val status = when (rawStatus) {
+                                DownloadManager.STATUS_PENDING -> "pending"
+                                DownloadManager.STATUS_RUNNING -> "running"
+                                DownloadManager.STATUS_PAUSED -> "paused"
+                                DownloadManager.STATUS_SUCCESSFUL -> "successful"
+                                DownloadManager.STATUS_FAILED -> "failed"
+                                else -> "missing"
+                            }
+                            val received = if (receivedIdx >= 0) cursor.getLong(receivedIdx) else 0L
+                            val total = if (totalIdx >= 0) cursor.getLong(totalIdx) else 0L
+                            val reason = if (reasonIdx >= 0) cursor.getInt(reasonIdx) else 0
+                            val localUri = if (uriIdx >= 0) cursor.getString(uriIdx) ?: "" else ""
+                            val filePath = if (localUri.startsWith("file://")) {
+                                Uri.parse(localUri).path ?: ""
+                            } else {
+                                ""
+                            }
+                            mapOf(
+                                "status" to status,
+                                "received" to received,
+                                "total" to total,
+                                "filePath" to filePath,
+                                "reason" to reason
+                            )
+                        }
+                    } ?: mapOf(
+                        "status" to "missing",
+                        "received" to 0L,
+                        "total" to 0L,
+                        "filePath" to "",
+                        "reason" to 0
+                    )
+                    result.success(statusMap)
+                }
+                "cancelBackgroundDownload" -> {
+                    val id = requireNotNull(call.argument<Number>("downloadId")).toLong()
+                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    dm.remove(id)
+                    result.success(true)
+                }
                 "installApk" -> {
                     val file = File(requireNotNull(call.argument<String>("path"))).canonicalFile
-                    require(file.parentFile == File(cacheDir, "updates").canonicalFile &&
+                    val cacheUpdatesDir = File(cacheDir, "updates").canonicalFile
+                    val externalUpdatesDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                        ?.let { File(it, "updates").canonicalFile }
+                    val parent = file.parentFile
+                    val inAllowedDir = parent == cacheUpdatesDir ||
+                        (externalUpdatesDir != null && parent == externalUpdatesDir)
+                    require(inAllowedDir &&
                         file.isFile && file.extension.equals("apk", ignoreCase = true)) {
                         "安装包不存在或路径无效"
                     }
