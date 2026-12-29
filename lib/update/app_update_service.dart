@@ -47,6 +47,53 @@ class AppUpdateInfo {
   final String matchedAbi;
 }
 
+class BackgroundDownloadTask {
+  const BackgroundDownloadTask({
+    required this.downloadId,
+    required this.version,
+    required this.filePath,
+    required this.expectedSize,
+  });
+
+  final int downloadId;
+  final String version;
+  final String filePath;
+  final int expectedSize;
+}
+
+class BackgroundDownloadProgress {
+  const BackgroundDownloadProgress({
+    required this.status,
+    required this.received,
+    required this.total,
+    required this.filePath,
+    this.reason = 0,
+  });
+
+  factory BackgroundDownloadProgress.fromMap(Map<String, dynamic> map) {
+    int readInt(Object? value) => value is num ? value.toInt() : 0;
+    return BackgroundDownloadProgress(
+      status: (map['status'] as String?)?.trim() ?? 'missing',
+      received: readInt(map['received']),
+      total: readInt(map['total']),
+      filePath: (map['filePath'] as String?) ?? '',
+      reason: readInt(map['reason']),
+    );
+  }
+
+  final String status;
+  final int received;
+  final int total;
+  final String filePath;
+  final int reason;
+
+  bool get isSuccess => status == 'successful';
+  bool get isFailed => status == 'failed' || status == 'missing';
+  bool get isFinished => isSuccess || isFailed;
+  bool get isRunning =>
+      status == 'pending' || status == 'running' || status == 'paused';
+}
+
 abstract final class AppUpdateService {
   static const _channel = MethodChannel('tronclass/app_update');
   static const _fallback = AppVersionInfo(
@@ -150,6 +197,77 @@ abstract final class AppUpdateService {
       asset: match.$1,
       matchedAbi: match.$2,
     );
+  }
+
+  static BackgroundDownloadTask? _activeTask;
+
+  static BackgroundDownloadTask? activeDownloadFor(String version) =>
+      _activeTask?.version == version ? _activeTask : null;
+
+  static void clearActiveDownload() {
+    _activeTask = null;
+  }
+
+  static Future<BackgroundDownloadTask> startBackgroundDownload(
+    AppUpdateInfo info, {
+    bool useMirror = false,
+  }) async {
+    final asset = info.asset;
+    if (asset.name.contains(RegExp(r'[/\\]')) ||
+        !asset.name.toLowerCase().endsWith('.apk') ||
+        !asset.downloadUrl.startsWith('https://github.com/')) {
+      throw const FormatException('安装包名称或地址无效');
+    }
+    final data = await _channel.invokeMapMethod<String, dynamic>(
+      'startBackgroundDownload',
+      {
+        'url': buildDownloadUrl(asset.downloadUrl, useMirror: useMirror),
+        'fileName': asset.name,
+        'title': 'TronClass Plus v${info.latestVersion}',
+      },
+    );
+    if (data == null || data['downloadId'] == null) {
+      throw const FormatException('无法启动后台下载');
+    }
+    final task = BackgroundDownloadTask(
+      downloadId: (data['downloadId'] as num).toInt(),
+      version: info.latestVersion,
+      filePath: (data['filePath'] as String?) ?? '',
+      expectedSize: asset.size,
+    );
+    _activeTask = task;
+    return task;
+  }
+
+  static Future<BackgroundDownloadProgress> queryBackgroundDownload(
+    int downloadId,
+  ) async {
+    final data = await _channel.invokeMapMethod<String, dynamic>(
+      'queryDownloadStatus',
+      {'downloadId': downloadId},
+    );
+    if (data == null) {
+      return const BackgroundDownloadProgress(
+        status: 'missing',
+        received: 0,
+        total: 0,
+        filePath: '',
+      );
+    }
+    return BackgroundDownloadProgress.fromMap(data);
+  }
+
+  static Future<void> cancelBackgroundDownload(int downloadId) async {
+    try {
+      await _channel.invokeMethod<bool>(
+        'cancelBackgroundDownload',
+        {'downloadId': downloadId},
+      );
+    } finally {
+      if (_activeTask?.downloadId == downloadId) {
+        _activeTask = null;
+      }
+    }
   }
 
   static Future<String> downloadApk(

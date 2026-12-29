@@ -55,4 +55,56 @@ void main() {
       'https://ghfast.top/$url',
     );
   });
+
+  group('后台下载进度解析', () {
+    test('解析 running 状态与字节数', () {
+      final p = BackgroundDownloadProgress.fromMap({
+        'status': 'running',
+        'received': 1024,
+        'total': 4096,
+        'filePath': '',
+        'reason': 0,
+      });
+      expect(p.status, 'running');
+      expect(p.received, 1024);
+      expect(p.total, 4096);
+      expect(p.isRunning, isTrue);
+      expect(p.isFinished, isFalse);
+      expect(p.isSuccess, isFalse);
+      expect(p.isFailed, isFalse);
+    });
+
+    test('解析 successful 状态与文件路径', () {
+      final p = BackgroundDownloadProgress.fromMap({
+        'status': 'successful',
+        'received': 4096,
+        'total': 4096,
+        'filePath': '/storage/emulated/0/Android/data/pkg/files/Download/updates/app.apk',
+        'reason': 0,
+      });
+      expect(p.isSuccess, isTrue);
+      expect(p.isFinished, isTrue);
+      expect(p.isRunning, isFalse);
+      expect(p.filePath, endsWith('app.apk'));
+    });
+
+    test('解析 failed 与 missing 状态', () {
+      final failed = BackgroundDownloadProgress.fromMap({
+        'status': 'failed',
+        'received': 512,
+        'total': 4096,
+        'filePath': '',
+        'reason': 1006,
+      });
+      expect(failed.isFailed, isTrue);
+      expect(failed.isFinished, isTrue);
+      expect(failed.reason, 1006);
+
+      final missing = BackgroundDownloadProgress.fromMap({});
+      expect(missing.status, 'missing');
+      expect(missing.isFailed, isTrue);
+      expect(missing.received, 0);
+      expect(missing.total, 0);
+    });
+  });
 }

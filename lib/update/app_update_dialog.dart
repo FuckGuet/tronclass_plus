@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:tronclass/update/app_update_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -103,16 +107,127 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
   String? _path;
   String? _error;
   CancelToken? _token;
+  BackgroundDownloadTask? _bgTask;
+  Timer? _pollTimer;
+  bool _polling = false;
   int _received = 0;
   int _total = 0;
 
   @override
+  void initState() {
+    super.initState();
+    final existing = AppUpdateService.activeDownloadFor(widget.info.latestVersion);
+    if (existing != null) {
+      _bgTask = existing;
+      _total = existing.expectedSize > 0
+          ? existing.expectedSize
+          : widget.info.asset.size;
+      _startPolling(existing);
+    }
+  }
+
+  @override
   void dispose() {
+    _pollTimer?.cancel();
     _token?.cancel();
     super.dispose();
   }
 
+  void _stopPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
+  void _startPolling(BackgroundDownloadTask task) {
+    _stopPolling();
+    _pollOnce(task);
+    _pollTimer = Timer.periodic(
+      const Duration(milliseconds: 400),
+      (_) => _pollOnce(task),
+    );
+  }
+
+  Future<void> _pollOnce(BackgroundDownloadTask task) async {
+    if (_polling || !mounted || _bgTask?.downloadId != task.downloadId) return;
+    _polling = true;
+    try {
+      final progress = await AppUpdateService.queryBackgroundDownload(task.downloadId);
+      if (!mounted || _bgTask?.downloadId != task.downloadId) return;
+      final expectedTotal = task.expectedSize > 0 ? task.expectedSize : progress.total;
+      if (progress.isSuccess) {
+        _stopPolling();
+        final candidate = progress.filePath.isNotEmpty
+            ? progress.filePath
+            : task.filePath;
+        final file = File(candidate);
+        final valid = candidate.isNotEmpty &&
+            await file.exists() &&
+            await file.length() > 0;
+        if (!mounted) return;
+        AppUpdateService.clearActiveDownload();
+        setState(() {
+          _bgTask = null;
+          if (valid) {
+            _received = expectedTotal > 0 ? expectedTotal : progress.received;
+            _total = expectedTotal;
+            _path = candidate;
+            _error = null;
+          } else {
+            _path = null;
+            _error = '安装包校验失败，请重试下载或在浏览器打开 Releases。';
+          }
+        });
+        if (valid) await _install();
+        return;
+      }
+      if (progress.isFailed) {
+        _stopPolling();
+        AppUpdateService.clearActiveDownload();
+        setState(() {
+          _bgTask = null;
+          _path = null;
+          _error = '后台下载失败，请切换加速节点重试，或在浏览器中下载。';
+        });
+        return;
+      }
+      setState(() {
+        _received = progress.received;
+        if (expectedTotal > 0) _total = expectedTotal;
+      });
+    } catch (_) {
+      // 单次轮询异常不中断后台下载，等待下次轮询重试。
+    } finally {
+      _polling = false;
+    }
+  }
+
   Future<void> _download() async {
+    if (_token != null || _bgTask != null) return;
+    if (AppUpdateService.isAndroid) {
+      setState(() {
+        _error = null;
+        _received = 0;
+        _total = widget.info.asset.size;
+      });
+      try {
+        final task = await AppUpdateService.startBackgroundDownload(
+          widget.info,
+          useMirror: _mirror,
+        );
+        if (!mounted) return;
+        setState(() => _bgTask = task);
+        _startPolling(task);
+        return;
+      } on MissingPluginException {
+        // 原生后台下载不可用时平滑回退到前台流式下载。
+      } catch (_) {
+        // 其他启动异常同样回退到前台流式下载兜底。
+      }
+    }
+    await _downloadForeground();
+  }
+
+  Future<void> _downloadForeground() async {
     if (_token != null) return;
     final token = CancelToken();
     setState(() {
@@ -143,6 +258,34 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
       if (mounted) setState(() => _token = null);
     }
     if (mounted) await _install();
+  }
+
+  Future<void> _cancelBackgroundDownload() async {
+    final task = _bgTask;
+    if (task == null) return;
+    _stopPolling();
+    setState(() {
+      _bgTask = null;
+      _path = null;
+      _received = 0;
+      _total = 0;
+      _error = null;
+    });
+    try {
+      await AppUpdateService.cancelBackgroundDownload(task.downloadId);
+    } catch (_) {
+      // 取消异常时忽略，状态已重置。
+    }
+  }
+
+  void _moveToBackground() {
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.of(context).pop();
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(content: Text('已转入后台下载，可在系统通知栏查看进度')),
+      );
   }
 
   Future<void> _install() async {
@@ -182,11 +325,11 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     final info = widget.info;
     final theme = Theme.of(context);
     final current = widget.currentVersion;
-    final downloading = _token != null;
+    final downloading = _token != null || _bgTask != null;
     final progress = _total > 0 ? (_received / _total).clamp(0.0, 1.0).toDouble() : null;
     final size = info.asset.size > 0 ? _size(info.asset.size) : '大小未知';
     return PopScope(
-      canPop: !downloading,
+      canPop: _token == null,
       child: AlertDialog(
         scrollable: true,
         title: const Text('发现新版本'),
@@ -240,7 +383,16 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
           ),
         ),
         actions: [
-          if (downloading)
+          if (_bgTask != null) ...[
+            TextButton(
+              onPressed: _cancelBackgroundDownload,
+              child: const Text('取消下载'),
+            ),
+            FilledButton(
+              onPressed: _moveToBackground,
+              child: const Text('后台下载'),
+            ),
+          ] else if (_token != null)
             TextButton(
               onPressed: () => _token?.cancel(),
               child: const Text('取消下载'),
