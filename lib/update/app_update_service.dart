@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -45,6 +47,20 @@ class AppUpdateInfo {
   final String htmlUrl;
   final ReleaseAsset asset;
   final String matchedAbi;
+}
+
+class DownloadMirror {
+  const DownloadMirror({
+    required this.id,
+    required this.label,
+    required this.prefix,
+  });
+
+  final String id;
+  final String label;
+  final String prefix;
+
+  bool get isDirect => prefix.isEmpty;
 }
 
 class BackgroundDownloadTask {
@@ -104,6 +120,24 @@ abstract final class AppUpdateService {
   static const releasesUrl = 'https://github.com/FuckGuet/tronclass_plus/releases';
   static const _api =
       'https://api.github.com/repos/FuckGuet/tronclass_plus/releases/latest';
+  static const _latestManifestUrl =
+      'https://github.com/FuckGuet/tronclass_plus/releases/latest/download/latest.json';
+  static const DownloadMirror directMirror = DownloadMirror(
+    id: 'direct',
+    label: 'GitHub 直连',
+    prefix: '',
+  );
+  static const List<DownloadMirror> mirrors = [
+    DownloadMirror(id: 'ghfast', label: 'ghfast.top', prefix: 'https://ghfast.top/'),
+    DownloadMirror(id: 'gh-proxy', label: 'gh-proxy.com', prefix: 'https://gh-proxy.com/'),
+    DownloadMirror(
+      id: 'hk-gh-proxy',
+      label: 'hk.gh-proxy.com',
+      prefix: 'https://hk.gh-proxy.com/',
+    ),
+    DownloadMirror(id: 'ghproxy-net', label: 'ghproxy.net', prefix: 'https://ghproxy.net/'),
+    directMirror,
+  ];
   static const _timeout = Duration(seconds: 15);
   static final _dio = Dio(BaseOptions(
     connectTimeout: _timeout,
@@ -143,8 +177,161 @@ abstract final class AppUpdateService {
     return apks.isEmpty ? null : (apks.first, '未匹配架构');
   }
 
-  static String buildDownloadUrl(String rawUrl, {bool useMirror = false}) =>
-      useMirror ? 'https://ghfast.top/$rawUrl' : rawUrl;
+  static String buildDownloadUrl(
+    String rawUrl, {
+    bool useMirror = false,
+    DownloadMirror? mirror,
+  }) {
+    if (mirror != null) return '${mirror.prefix}$rawUrl';
+    return useMirror ? 'https://ghfast.top/$rawUrl' : rawUrl;
+  }
+
+  static AppUpdateInfo? parseLatestManifest(
+    Map<String, dynamic> data,
+    AppVersionInfo current, {
+    bool respectIgnored = false,
+  }) {
+    final rawVersion = data['version'];
+    if (rawVersion is! String) {
+      throw const FormatException('无法识别发布版本号');
+    }
+    final version = _normalize(rawVersion);
+    if (!RegExp(r'^\d+(\.\d+)*$').hasMatch(version)) {
+      throw const FormatException('无法识别发布版本号');
+    }
+    if (compareVersions(version, current.versionName) <= 0) return null;
+    if (respectIgnored) {
+      final ignored = getStorage.read<String>(GetStorageKeys.ignoredUpdateVersion);
+      if (ignored != null && compareVersions(version, ignored) == 0) return null;
+    }
+    final rawAssets = data['assets'];
+    if (rawAssets is! List) {
+      throw const FormatException('该版本未提供安装包');
+    }
+    final assets = <ReleaseAsset>[
+      for (final item in rawAssets.whereType<Map<String, dynamic>>())
+        if (item['name'] is String && item['downloadUrl'] is String)
+          ReleaseAsset(
+            name: item['name'] as String,
+            downloadUrl: item['downloadUrl'] as String,
+            size: item['size'] is num ? (item['size'] as num).toInt() : 0,
+          ),
+    ];
+    final match = pickBestApkAsset(assets, current.supportedAbis);
+    if (match == null) throw const FormatException('该版本未提供安装包');
+    return AppUpdateInfo(
+      latestVersion: version,
+      releaseNotes: (data['notes'] as String? ?? '').trim(),
+      htmlUrl: data['htmlUrl'] as String? ?? releasesUrl,
+      asset: match.$1,
+      matchedAbi: match.$2,
+    );
+  }
+
+  static Future<Map<String, dynamic>?> _raceFetchManifest() async {
+    final candidates = mirrors.where((m) => m.prefix.isNotEmpty).toList();
+    if (candidates.isEmpty) return null;
+    final completer = Completer<Map<String, dynamic>?>();
+    final tokens = <CancelToken>[];
+    var remaining = candidates.length;
+
+    void finishFailure() {
+      remaining--;
+      if (remaining == 0 && !completer.isCompleted) {
+        completer.complete(null);
+      }
+    }
+
+    for (final mirror in candidates) {
+      final token = CancelToken();
+      tokens.add(token);
+      final url = '${mirror.prefix}$_latestManifestUrl';
+      _dio
+          .get<dynamic>(
+            url,
+            cancelToken: token,
+            options: Options(
+              sendTimeout: const Duration(seconds: 6),
+              receiveTimeout: const Duration(seconds: 6),
+              responseType: ResponseType.plain,
+              validateStatus: (status) => status == 200,
+            ),
+          )
+          .then((response) {
+            if (completer.isCompleted) return;
+            final raw = response.data;
+            final decoded = raw is String ? jsonDecode(raw) : raw;
+            if (decoded is Map<String, dynamic> &&
+                decoded['version'] is String &&
+                decoded['assets'] is List) {
+              completer.complete(decoded);
+              for (final other in tokens) {
+                if (!identical(other, token) && !other.isCancelled) {
+                  other.cancel('manifest_resolved');
+                }
+              }
+            } else {
+              finishFailure();
+            }
+          })
+          .catchError((_) => finishFailure());
+    }
+
+    return completer.future;
+  }
+
+  static Future<DownloadMirror> selectFastestMirror(
+    String rawUrl, {
+    Set<String> excludeIds = const {},
+    bool allowMirrors = true,
+  }) async {
+    if (!allowMirrors) return directMirror;
+    final candidates =
+        mirrors.where((m) => !excludeIds.contains(m.id)).toList();
+    if (candidates.isEmpty) return directMirror;
+    final completer = Completer<DownloadMirror>();
+    final tokens = <CancelToken>[];
+    var remaining = candidates.length;
+
+    void finishFailure() {
+      remaining--;
+      if (remaining == 0 && !completer.isCompleted) {
+        completer.complete(candidates.first);
+      }
+    }
+
+    for (final mirror in candidates) {
+      final token = CancelToken();
+      tokens.add(token);
+      final url = buildDownloadUrl(rawUrl, mirror: mirror);
+      _dio
+          .get<ResponseBody>(
+            url,
+            cancelToken: token,
+            options: Options(
+              headers: const {'Range': 'bytes=0-0'},
+              sendTimeout: const Duration(milliseconds: 2500),
+              receiveTimeout: const Duration(milliseconds: 2500),
+              responseType: ResponseType.stream,
+              validateStatus: (status) =>
+                  status != null && (status == 200 || status == 206),
+            ),
+          )
+          .then((_) {
+            if (!completer.isCompleted) {
+              completer.complete(mirror);
+              for (final other in tokens) {
+                if (!other.isCancelled) other.cancel('mirror_selected');
+              }
+            } else if (!token.isCancelled) {
+              token.cancel('mirror_selected');
+            }
+          })
+          .catchError((_) => finishFailure());
+    }
+
+    return completer.future;
+  }
 
   static Future<AppVersionInfo> getAppInfo() async {
     if (!isAndroid) return _fallback;
@@ -166,6 +353,18 @@ abstract final class AppUpdateService {
     bool respectIgnored = false,
   }) async {
     final current = await getAppInfo();
+    final manifest = await _raceFetchManifest();
+    if (manifest != null) {
+      try {
+        return parseLatestManifest(
+          manifest,
+          current,
+          respectIgnored: respectIgnored,
+        );
+      } catch (_) {
+        // 清单结构异常时继续回退到 GitHub API。
+      }
+    }
     final response = await _dio.get<Map<String, dynamic>>(
       _api,
       options: Options(headers: {'Accept': 'application/vnd.github+json'}),
@@ -210,7 +409,8 @@ abstract final class AppUpdateService {
 
   static Future<BackgroundDownloadTask> startBackgroundDownload(
     AppUpdateInfo info, {
-    bool useMirror = false,
+    bool useMirror = true,
+    DownloadMirror? mirror,
   }) async {
     final asset = info.asset;
     if (asset.name.contains(RegExp(r'[/\\]')) ||
@@ -221,7 +421,11 @@ abstract final class AppUpdateService {
     final data = await _channel.invokeMapMethod<String, dynamic>(
       'startBackgroundDownload',
       {
-        'url': buildDownloadUrl(asset.downloadUrl, useMirror: useMirror),
+        'url': buildDownloadUrl(
+          asset.downloadUrl,
+          useMirror: useMirror,
+          mirror: mirror,
+        ),
         'fileName': asset.name,
         'title': 'TronClass Plus v${info.latestVersion}',
       },
@@ -272,7 +476,8 @@ abstract final class AppUpdateService {
 
   static Future<String> downloadApk(
     AppUpdateInfo info, {
-    bool useMirror = false,
+    bool useMirror = true,
+    DownloadMirror? mirror,
     void Function(int received, int total)? onProgress,
     CancelToken? cancelToken,
   }) async {
@@ -294,7 +499,11 @@ abstract final class AppUpdateService {
     final partial = File('${file.path}.part');
     try {
       await _dio.download(
-        buildDownloadUrl(asset.downloadUrl, useMirror: useMirror),
+        buildDownloadUrl(
+          asset.downloadUrl,
+          useMirror: useMirror,
+          mirror: mirror,
+        ),
         partial.path,
         cancelToken: cancelToken,
         onReceiveProgress: (received, total) =>
