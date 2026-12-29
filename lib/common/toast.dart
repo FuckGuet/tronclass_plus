@@ -5,14 +5,14 @@ import 'package:tronclass/routes.dart';
 final FToast fToast = FToast();
 bool _isInit = false;
 
-final _customPositionMapping = (child, gravity) {
+Positioned? _customPositionMapping(Widget child, ToastGravity? gravity) {
   switch (gravity) {
     case ToastGravity.BOTTOM:
       return Positioned(bottom: 130, left: 24.0, right: 24.0, child: child);
     default:
       return null;
   }
-};
+}
 
 void toast(dynamic message, {Duration? duration, ToastGravity? gravity}) {
   if (!initFToast()) return;
@@ -101,7 +101,7 @@ void toastFailure(
         Icon(Icons.clear, color: Colors.red),
         SizedBox(width: 12.0),
         Flexible(
-            child: Text("${message}${error != null ? ": ${error}" : ""}",
+            child: Text("$message${error != null ? ": $error" : ""}",
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurface))),
       ],
     );

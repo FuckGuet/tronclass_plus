@@ -10,7 +10,7 @@ import 'package:tronclass/routes.dart';
 import 'tronclass_controller.dart';
 
 class TronClassPage extends StatelessWidget {
-  const TronClassPage({Key? key}) : super(key: key);
+  const TronClassPage({super.key});
 
   @override
   Widget build(BuildContext context) {

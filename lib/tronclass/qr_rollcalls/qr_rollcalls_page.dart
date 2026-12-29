@@ -246,15 +246,16 @@ class _QrSignResultPageState extends State<QrSignResultPage> {
   Widget build(BuildContext context) {
     // Loading状态使用渐变背景
     if (currentState == QrSignState.loading) {
-      return WillPopScope(
-        onWillPop: () async {
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
           // Loading状态下如果用户返回，调用onBack回调
           if (widget.onBack != null) {
             widget.onBack!();
           } else {
             Get.back();
           }
-          return false; // 阻止默认返回行为
         },
         child: Scaffold(
           body: Container(
@@ -312,7 +313,7 @@ class _QrSignResultPageState extends State<QrSignResultPage> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           // Loading图标
-                          Container(
+                          SizedBox(
                             height: 200,
                             child: const Center(
                               child: CircularProgressIndicator(

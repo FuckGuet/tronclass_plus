@@ -9,8 +9,8 @@ class _UrlAnalysis {
   static final String ea = String.fromCharCode(31);
   static final String na = String.fromCharCode(26);
   static final String ra = String.fromCharCode(16);
-  static final String ia = na + "1";
-  static final String oa = na + "0";
+  static final String ia = "${na}1";
+  static final String oa = "${na}0";
 
   // 扫码结果里的相对路径要补成当前学校的地址
   static String get baseUrl => AppOrg.current.apiUrl;
@@ -19,7 +19,7 @@ class _UrlAnalysis {
   static String toBase36(int num) {
     const String chars = "0123456789abcdefghijklmnopqrstuvwxyz";
     if (num < 0) {
-      return "-" + toBase36(-num);
+      return "-${toBase36(-num)}";
     } else if (num < 36) {
       return chars[num];
     } else {

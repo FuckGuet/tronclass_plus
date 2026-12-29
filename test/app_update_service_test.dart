@@ -106,6 +106,20 @@ void main() {
       expect(missing.received, 0);
       expect(missing.total, 0);
     });
+
+    test('BackgroundDownloadTask.toJson / fromJson 往返一致', () {
+      const original = BackgroundDownloadTask(
+        downloadId: 42,
+        version: '2.0.10',
+        filePath: '/storage/emulated/0/Android/data/pkg/files/Download/updates/app.apk',
+        expectedSize: 12345678,
+      );
+      final restored = BackgroundDownloadTask.fromJson(original.toJson());
+      expect(restored.downloadId, original.downloadId);
+      expect(restored.version, original.version);
+      expect(restored.filePath, original.filePath);
+      expect(restored.expectedSize, original.expectedSize);
+    });
   });
 
   group('latest.json 清单与多节点加速', () {

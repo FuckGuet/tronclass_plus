@@ -158,6 +158,7 @@ class _AdvancedCodeInputState extends State<AdvancedCodeInput>
       }
     } catch (e) {
       // 粘贴失败时显示提示
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('粘贴失败，请重试'),

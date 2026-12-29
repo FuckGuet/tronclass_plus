@@ -71,10 +71,27 @@ class BackgroundDownloadTask {
     required this.expectedSize,
   });
 
+  factory BackgroundDownloadTask.fromJson(Map<String, dynamic> json) {
+    int readInt(Object? value) => value is num ? value.toInt() : 0;
+    return BackgroundDownloadTask(
+      downloadId: readInt(json['downloadId']),
+      version: (json['version'] as String?) ?? '',
+      filePath: (json['filePath'] as String?) ?? '',
+      expectedSize: readInt(json['expectedSize']),
+    );
+  }
+
   final int downloadId;
   final String version;
   final String filePath;
   final int expectedSize;
+
+  Map<String, dynamic> toJson() => {
+    'downloadId': downloadId,
+    'version': version,
+    'filePath': filePath,
+    'expectedSize': expectedSize,
+  };
 }
 
 class BackgroundDownloadProgress {
@@ -400,11 +417,36 @@ abstract final class AppUpdateService {
 
   static BackgroundDownloadTask? _activeTask;
 
-  static BackgroundDownloadTask? activeDownloadFor(String version) =>
-      _activeTask?.version == version ? _activeTask : null;
+  static BackgroundDownloadTask? activeDownloadFor(String version) {
+    if (_activeTask == null) {
+      try {
+        final raw = getStorage.read<Map>(GetStorageKeys.activeUpdateDownload);
+        if (raw != null) {
+          final restored = BackgroundDownloadTask.fromJson(
+            Map<String, dynamic>.from(raw),
+          );
+          if (restored.downloadId > 0 && restored.version.isNotEmpty) {
+            _activeTask = restored;
+          }
+        }
+      } catch (_) {
+        // 测试环境或存储未初始化时安全忽略。
+      }
+    }
+    final task = _activeTask;
+    if (task != null && compareVersions(task.version, version) == 0) {
+      return task;
+    }
+    return null;
+  }
 
   static void clearActiveDownload() {
     _activeTask = null;
+    try {
+      getStorage.remove(GetStorageKeys.activeUpdateDownload);
+    } catch (_) {
+      // 测试环境或存储未初始化时安全忽略。
+    }
   }
 
   static Future<BackgroundDownloadTask> startBackgroundDownload(
@@ -440,6 +482,11 @@ abstract final class AppUpdateService {
       expectedSize: asset.size,
     );
     _activeTask = task;
+    try {
+      getStorage.write(GetStorageKeys.activeUpdateDownload, task.toJson());
+    } catch (_) {
+      // 存储未初始化时不阻断后台下载流程。
+    }
     return task;
   }
 
@@ -469,7 +516,7 @@ abstract final class AppUpdateService {
       );
     } finally {
       if (_activeTask?.downloadId == downloadId) {
-        _activeTask = null;
+        clearActiveDownload();
       }
     }
   }
