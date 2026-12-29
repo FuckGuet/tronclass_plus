@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -325,7 +324,7 @@ class LogonFailedException implements Exception {
 }
 
 class UnsupportedCasPageException extends LogonFailedException {
-  UnsupportedCasPageException(String msg) : super(msg, retryable: false);
+  UnsupportedCasPageException(super.msg, {super.retryable = false});
 }
 
 class CaptchaCancelledException implements Exception {

@@ -86,7 +86,7 @@ class RollcallController extends GetxController {
 
       final rollcallsResp =
           await TronClassService.getRollcalls(ChangkeClient.instance.dio);
-      this.rollcalls.value = rollcallsResp.rollcalls;
+      rollcalls.value = rollcallsResp.rollcalls;
     } on TronClassAuthExpiredException catch (e) {
       stopAutoRefresh();
       isAuthExpired.value = true;

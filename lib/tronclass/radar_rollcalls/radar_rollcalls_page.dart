@@ -46,52 +46,50 @@ class _RadarRollcallsPageState extends State<RadarRollcallsPage> {
           children: [
             // 上半部分：渐变背景 + SafeArea内容
             Expanded(
-              child: Container(
-                child: SafeArea(
-                  child: Column(
-                    children: [
-                      // 顶部标题栏
-                      Container(
-                        height: 60,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(
-                          children: [
-                            IconButton(
-                              onPressed: () => Get.back(),
-                              icon: const Icon(Icons.arrow_back_ios, color: Colors.white, size: 20),
-                            ),
-                            const Expanded(
-                              child: Center(
-                                child: Text(
-                                  '雷达点名',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.white,
-                                  ),
+              child: SafeArea(
+                child: Column(
+                  children: [
+                    // 顶部标题栏
+                    Container(
+                      height: 60,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: [
+                          IconButton(
+                            onPressed: () => Get.back(),
+                            icon: const Icon(Icons.arrow_back_ios, color: Colors.white, size: 20),
+                          ),
+                          const Expanded(
+                            child: Center(
+                              child: Text(
+                                '雷达点名',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 48), // 平衡左侧按钮
-                          ],
-                        ),
+                          ),
+                          const SizedBox(width: 48), // 平衡左侧按钮
+                        ],
                       ),
+                    ),
 
-                      // 中间内容区域
-                      Expanded(
-                        child: Obx(() {
-                          switch (controller.currentState.value) {
-                            case RadarRollcallState.radar:
-                              return _buildRadarContent();
-                            case RadarRollcallState.success:
-                              return Center(child: _buildSuccessContent());
-                            case RadarRollcallState.failure:
-                              return Center(child: _buildFailureContent());
-                          }
-                        }),
-                      ),
-                    ],
-                  ),
+                    // 中间内容区域
+                    Expanded(
+                      child: Obx(() {
+                        switch (controller.currentState.value) {
+                          case RadarRollcallState.radar:
+                            return _buildRadarContent();
+                          case RadarRollcallState.success:
+                            return Center(child: _buildSuccessContent());
+                          case RadarRollcallState.failure:
+                            return Center(child: _buildFailureContent());
+                        }
+                      }),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -139,7 +137,7 @@ class _RadarRollcallsPageState extends State<RadarRollcallsPage> {
         const SizedBox(height: 20),
 
         // 雷达图标 - 使用提供的SVG，紧贴底部
-        Container(
+        SizedBox(
           height: 240,
           child: SvgPicture.asset(
             'assets/images/rollcalls_icon-radar.svg',
@@ -157,7 +155,7 @@ class _RadarRollcallsPageState extends State<RadarRollcallsPage> {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         // 成功状态图标
-        Container(
+        SizedBox(
           height: 200,
           child: Image.asset(
             'assets/images/radar-rollcall-success.png',
@@ -197,7 +195,7 @@ class _RadarRollcallsPageState extends State<RadarRollcallsPage> {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         // 失败状态图标
-        Container(
+        SizedBox(
           height: 200,
           child: Image.asset(
             'assets/images/radar-rollcall-failed.png',

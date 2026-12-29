@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Extract Version from pubspec.yaml
         id: extract_version
@@ -60,7 +62,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Analyze code
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: flutter analyze
 
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
@@ -158,15 +160,40 @@ jobs:
 
           notes = ""
           try:
-              prev_tag = subprocess.run(
-                  ["git", "describe", "--tags", "--abbrev=0", "HEAD^"],
+              current_tag = os.environ.get("GITHUB_REF_NAME", "")
+              tags_out = subprocess.run(
+                  ["git", "tag", "--sort=-v:refname"],
                   capture_output=True, text=True, check=False
-              ).stdout.strip()
+              ).stdout.splitlines()
+              tags = [t.strip() for t in tags_out if t.strip()]
+              prev_tag = ""
+              if current_tag in tags:
+                  idx = tags.index(current_tag)
+                  if idx + 1 < len(tags):
+                      prev_tag = tags[idx + 1]
+              if not prev_tag:
+                  prev_tag = subprocess.run(
+                      ["git", "describe", "--tags", "--abbrev=0", "HEAD^"],
+                      capture_output=True, text=True, check=False
+                  ).stdout.strip()
               rev_range = f"{prev_tag}..HEAD" if prev_tag else "HEAD"
-              notes = subprocess.run(
-                  ["git", "log", rev_range, "--no-merges", "--pretty=format:- %s", "-n", "15"],
+              raw_lines = subprocess.run(
+                  ["git", "log", rev_range, "--no-merges", "--pretty=format:%s", "-n", "20"],
                   capture_output=True, text=True, check=False
-              ).stdout.strip()
+              ).stdout.splitlines()
+              filtered = []
+              for line in raw_lines:
+                  subject = line.strip()
+                  if not subject:
+                      continue
+                  if (
+                      subject.startswith("Merge branch")
+                      or subject.startswith("Merge pull request")
+                      or subject.startswith("chore(release)")
+                  ):
+                      continue
+                  filtered.append(f"- {subject}")
+              notes = "\n".join(filtered)
           except Exception:
               notes = ""
           if not notes:
