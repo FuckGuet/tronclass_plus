@@ -111,7 +111,7 @@ class LoginService {
 
     var reqUri = resp.requestOptions.uri;
     check401(resp);
-    checkVerification(reqUri);
+    checkVerification(reqUri, service: service);
     if (await successVerify(resp)) {
       return resp;
     }
@@ -155,7 +155,7 @@ class LoginService {
 
     reqUri = resp1.requestOptions.uri;
     check401(resp1);
-    checkVerification(reqUri);
+    checkVerification(reqUri, service: service);
     final success = await successVerify(resp1);
     if (success) {
       return resp1;
@@ -235,10 +235,13 @@ class LoginService {
     }
   }
 
-  static void checkVerification(Uri reqUri) {
+  static void checkVerification(Uri reqUri, {String service = ''}) {
     if (reqUri.path.contains('/authserver/reAuthCheck') ||
         reqUri.toString().contains('/authserver/reAuthCheck')) {
-      throw RequireLoginVerificationCodeException('Verification code required');
+      throw RequireLoginVerificationCodeException(
+        'Verification code required',
+        service: service,
+      );
     }
   }
 
@@ -281,12 +284,13 @@ class LoginService {
   static Future<ReAuthResponse> reAuthCheck({
     required Dio dio,
     required String code,
+    String service = '',
     CancelToken? cancelToken,
   }) async {
     final resp = await dio.post(
       "authserver/reAuthCheck/reAuthSubmit.do",
       data: {
-        "service": "",
+        "service": service,
         "reAuthType": 3,
         "isMultifactor": true,
         "password": "",
@@ -335,8 +339,9 @@ class CaptchaCancelledException implements Exception {
 
 class RequireLoginVerificationCodeException implements Exception {
   final String msg;
+  final String service;
 
-  RequireLoginVerificationCodeException(this.msg);
+  RequireLoginVerificationCodeException(this.msg, {this.service = ''});
 
   @override
   String toString() => msg;

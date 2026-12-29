@@ -49,6 +49,20 @@ class LoginController extends GetxController {
     }
   }
 
+  static const _smsFollowupMessage =
+      '短信验证已通过，但直连继续登录超时或受限，建议改用网页验证直接完成登录。';
+
+  Future<void> loginGuetWithWeb() async {
+    final success = await GenericLogin.run(
+      AppOrg.guet,
+      credential: WebLoginCredential(
+        username: usernameController.text.trim(),
+        password: passwordController.text,
+      ),
+    );
+    if (success == true && !isClosed) Get.back(result: true);
+  }
+
   Future<void> submit() async {
     if (!(formKey.currentState?.validate() ?? false)) {
       return;
@@ -91,11 +105,12 @@ class LoginController extends GetxController {
           break;
         } on CaptchaCancelledException {
           return;
-        } on RequireLoginVerificationCodeException {
+        } on RequireLoginVerificationCodeException catch (e) {
           if (!smsVerified) {
             final choice = await _showVerificationCodeDialog(
               casDio: client.casDio,
               username: username,
+              service: e.service,
             );
             if (choice == null || isClosed) return;
             if (choice == _Verification.sms) {
@@ -106,15 +121,33 @@ class LoginController extends GetxController {
             await loginInBrowser();
             return;
           }
-          if (await _offerWebLogin()) await loginInBrowser();
+          if (await _offerWebLogin(message: _smsFollowupMessage)) {
+            await loginInBrowser();
+          }
           return;
         } on UnsupportedCasPageException {
-          if (await _offerWebLogin()) await loginInBrowser();
+          if (await _offerWebLogin(
+            message: smsVerified ? _smsFollowupMessage : null,
+          )) {
+            await loginInBrowser();
+          }
           return;
         } on LogonFailedException catch (e) {
+          if (smsVerified) {
+            if (await _offerWebLogin(message: _smsFollowupMessage)) {
+              await loginInBrowser();
+            }
+            return;
+          }
           if (!e.retryable || retries == 0) rethrow;
           retries--;
         } on DioException catch (e) {
+          if (smsVerified) {
+            if (await _offerWebLogin(message: _smsFollowupMessage)) {
+              await loginInBrowser();
+            }
+            return;
+          }
           final transient = e.type == DioExceptionType.connectionTimeout ||
               e.type == DioExceptionType.connectionError ||
               e.type == DioExceptionType.receiveTimeout ||
@@ -152,11 +185,11 @@ class LoginController extends GetxController {
     }
   }
 
-  Future<bool> _offerWebLogin() async {
+  Future<bool> _offerWebLogin({String? message}) async {
     final result = await Get.dialog<bool>(
       AlertDialog(
         title: const Text('需要网页验证'),
-        content: const Text('当前认证页面无法直接完成登录，请改用网页验证。'),
+        content: Text(message ?? '当前认证页面无法直接完成登录，请改用网页验证。'),
         actions: [
           TextButton(
             onPressed: () => Get.back(result: false),
@@ -235,9 +268,14 @@ class LoginController extends GetxController {
   Future<_Verification?> _showVerificationCodeDialog({
     required Dio casDio,
     required String username,
+    String service = '',
   }) {
     return Get.dialog<_Verification>(
-      _SmsVerificationDialog(casDio: casDio, username: username),
+      _SmsVerificationDialog(
+        casDio: casDio,
+        username: username,
+        service: service,
+      ),
       barrierDismissible: false,
     );
   }
@@ -317,10 +355,12 @@ class _SmsVerificationDialog extends StatefulWidget {
   const _SmsVerificationDialog({
     required this.casDio,
     required this.username,
+    this.service = '',
   });
 
   final Dio casDio;
   final String username;
+  final String service;
 
   @override
   State<_SmsVerificationDialog> createState() => _SmsVerificationDialogState();
@@ -435,6 +475,7 @@ class _SmsVerificationDialogState extends State<_SmsVerificationDialog> {
       final resp = await LoginService.reAuthCheck(
         dio: widget.casDio,
         code: code,
+        service: widget.service,
         cancelToken: token,
       );
       if (!mounted || token.isCancelled) return;

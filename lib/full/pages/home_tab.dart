@@ -188,12 +188,16 @@ class FullHomeTab extends StatelessWidget {
           ),
           IconButton(
             tooltip: '下载管理',
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
             icon: Icon(
               Icons.download_for_offline_outlined,
               color: TronTheme.subtitleColor(context),
             ),
             onPressed: () => Get.toNamed(AppRoute.downloadsPage),
           ),
+          const SizedBox(width: 4),
           InkWell(
             borderRadius: BorderRadius.circular(18),
             onTap: loggedIn
