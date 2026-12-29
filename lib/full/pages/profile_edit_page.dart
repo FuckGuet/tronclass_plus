@@ -66,37 +66,15 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   Future<void> _editName() async {
     final p = widget.controller.profile.value;
-    final ctrl = TextEditingController(text: p?.name ?? '');
-    final ok = await Get.dialog<bool>(
-      AlertDialog(
-        title: const Text('修改姓名'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: '姓名',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back(result: false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: TronColors.primary),
-            onPressed: () => Get.back(result: true),
-            child: const Text('保存'),
-          ),
-        ],
+    final val = await Get.dialog<String>(
+      _SingleFieldEditDialog(
+        title: '修改姓名',
+        label: '姓名',
+        initialValue: p?.name ?? '',
+        emptyMessage: '姓名不能为空',
       ),
     );
-    if (ok != true) return;
-    final val = ctrl.text.trim();
-    if (val.isEmpty) {
-      toastFailure0('姓名不能为空');
-      return;
-    }
+    if (val == null || val.isEmpty) return;
     try {
       final done = await widget.controller.api.updateProfileName(val);
       if (done) {
@@ -112,57 +90,14 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   Future<void> _editEmail() async {
     final p = widget.controller.profile.value;
-    final emailCtrl = TextEditingController(text: p?.email ?? '');
-    final pwdCtrl = TextEditingController();
-    final ok = await Get.dialog<bool>(
-      AlertDialog(
-        title: const Text('修改邮箱'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: emailCtrl,
-              autofocus: true,
-              keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(
-                labelText: '新邮箱',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: pwdCtrl,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: '当前密码（若学校要求验证请填写）',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back(result: false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: TronColors.primary),
-            onPressed: () => Get.back(result: true),
-            child: const Text('保存'),
-          ),
-        ],
-      ),
+    final result = await Get.dialog<({String email, String password})>(
+      _EmailEditDialog(initialEmail: p?.email ?? ''),
     );
-    if (ok != true) return;
-    final val = emailCtrl.text.trim();
-    if (val.isEmpty) {
-      toastFailure0('邮箱不能为空');
-      return;
-    }
+    if (result == null) return;
     try {
       final done = await widget.controller.api.updateProfileEmail(
-        val,
-        currentPassword: pwdCtrl.text,
+        result.email,
+        currentPassword: result.password,
       );
       if (done) {
         await widget.controller.loadHome();
@@ -177,38 +112,16 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
 
   Future<void> _editMobile() async {
     final p = widget.controller.profile.value;
-    final ctrl = TextEditingController(text: p?.mobilePhone ?? '');
-    final ok = await Get.dialog<bool>(
-      AlertDialog(
-        title: const Text('修改手机号'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(
-            labelText: '手机号',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back(result: false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: TronColors.primary),
-            onPressed: () => Get.back(result: true),
-            child: const Text('保存'),
-          ),
-        ],
+    final val = await Get.dialog<String>(
+      _SingleFieldEditDialog(
+        title: '修改手机号',
+        label: '手机号',
+        initialValue: p?.mobilePhone ?? '',
+        emptyMessage: '手机号不能为空',
+        keyboardType: TextInputType.phone,
       ),
     );
-    if (ok != true) return;
-    final val = ctrl.text.trim();
-    if (val.isEmpty) {
-      toastFailure0('手机号不能为空');
-      return;
-    }
+    if (val == null || val.isEmpty) return;
     try {
       final done = await widget.controller.api.updateProfileMobile(val);
       if (done) {
@@ -382,6 +295,176 @@ class _ProfileEditPageState extends State<ProfileEditPage> {
     if (lower.contains('assistant')) return '助教';
     if (lower.contains('student')) return '学生';
     return role.isEmpty ? '学生' : role;
+  }
+}
+
+class _SingleFieldEditDialog extends StatefulWidget {
+  const _SingleFieldEditDialog({
+    required this.title,
+    required this.label,
+    required this.initialValue,
+    required this.emptyMessage,
+    this.keyboardType,
+  });
+
+  final String title;
+  final String label;
+  final String initialValue;
+  final String emptyMessage;
+  final TextInputType? keyboardType;
+
+  @override
+  State<_SingleFieldEditDialog> createState() => _SingleFieldEditDialogState();
+}
+
+class _SingleFieldEditDialogState extends State<_SingleFieldEditDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final val = _ctrl.text.trim();
+    if (val.isEmpty) {
+      toastFailure0(widget.emptyMessage);
+      return;
+    }
+    Get.back<String>(result: val);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _ctrl,
+        autofocus: true,
+        keyboardType: widget.keyboardType,
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
+        decoration: InputDecoration(
+          labelText: widget.label,
+          isDense: true,
+          border: const OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(12)),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Get.back<String>(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: TronColors.primary,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: _submit,
+          child: const Text('保存'),
+        ),
+      ],
+    );
+  }
+}
+
+class _EmailEditDialog extends StatefulWidget {
+  const _EmailEditDialog({required this.initialEmail});
+
+  final String initialEmail;
+
+  @override
+  State<_EmailEditDialog> createState() => _EmailEditDialogState();
+}
+
+class _EmailEditDialogState extends State<_EmailEditDialog> {
+  late final TextEditingController _emailCtrl;
+  final _pwdCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _emailCtrl = TextEditingController(text: widget.initialEmail);
+  }
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _pwdCtrl.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final email = _emailCtrl.text.trim();
+    if (email.isEmpty) {
+      toastFailure0('邮箱不能为空');
+      return;
+    }
+    Get.back<({String email, String password})>(
+      result: (email: email, password: _pwdCtrl.text),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('修改邮箱'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _emailCtrl,
+            autofocus: true,
+            keyboardType: TextInputType.emailAddress,
+            textInputAction: TextInputAction.next,
+            decoration: const InputDecoration(
+              labelText: '新邮箱',
+              isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(12)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _pwdCtrl,
+            obscureText: true,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
+            decoration: const InputDecoration(
+              labelText: '当前密码（若学校要求验证请填写）',
+              isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(12)),
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Get.back<({String email, String password})>(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: TronColors.primary,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: _submit,
+          child: const Text('保存'),
+        ),
+      ],
+    );
   }
 }
 

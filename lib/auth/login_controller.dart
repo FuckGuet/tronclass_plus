@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 
 import 'package:tronclass/auth/auth_controller.dart';
@@ -86,6 +86,7 @@ class LoginController extends GetxController {
             username: username,
             password: password,
             captchaRequester: _showCaptchaDialog,
+            clearSessionCookies: !smsVerified,
           );
           break;
         } on CaptchaCancelledException {
@@ -190,37 +191,10 @@ class LoginController extends GetxController {
   }
 
   Future<String> _showCaptchaDialog(Uint8List image) async {
-    final controller = TextEditingController();
-
     final result = await Get.dialog<String>(
-      AlertDialog(
-        title: const Text('请输入验证码'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Image.memory(image, width: 160, height: 80, fit: BoxFit.contain),
-            const SizedBox(height: 12),
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(hintText: '验证码'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back<String>(),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Get.back(result: controller.text.trim()),
-            child: const Text('确定'),
-          ),
-        ],
-      ),
+      _ImageCaptchaDialog(image: image),
       barrierDismissible: false,
     );
-
-    controller.dispose();
     return result ?? '';
   }
 
@@ -247,187 +221,405 @@ class LoginController extends GetxController {
       return;
     }
 
+    if (error is DioException &&
+        (error.type == DioExceptionType.connectionTimeout ||
+            error.type == DioExceptionType.receiveTimeout ||
+            error.type == DioExceptionType.sendTimeout)) {
+      toastFailure0('连接统一身份认证超时，请重试或改用网页登录');
+      return;
+    }
+
     toastFailure(message: '登录失败', error: error);
   }
 
   Future<_Verification?> _showVerificationCodeDialog({
     required Dio casDio,
     required String username,
-  }) async {
-    final codeController = TextEditingController();
-    Timer? countdownTimer;
-    int? countdown;
-    String? maskedMobile;
-    bool sending = false;
-    bool verifying = false;
+  }) {
+    return Get.dialog<_Verification>(
+      _SmsVerificationDialog(casDio: casDio, username: username),
+      barrierDismissible: false,
+    );
+  }
+}
 
-    void stopTimer() {
-      countdownTimer?.cancel();
-      countdownTimer = null;
+class _ImageCaptchaDialog extends StatefulWidget {
+  const _ImageCaptchaDialog({required this.image});
+
+  final Uint8List image;
+
+  @override
+  State<_ImageCaptchaDialog> createState() => _ImageCaptchaDialogState();
+}
+
+class _ImageCaptchaDialogState extends State<_ImageCaptchaDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    Get.back<String>(result: _controller.text.trim());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('请输入验证码'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Container(
+              width: double.infinity,
+              height: 72,
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              alignment: Alignment.center,
+              child: Image.memory(widget.image, fit: BoxFit.contain),
+            ),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
+            decoration: const InputDecoration(
+              labelText: '图形验证码',
+              hintText: '请输入图中字符',
+              isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.all(Radius.circular(12)),
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Get.back<String>(),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: const Text('确定'),
+        ),
+      ],
+    );
+  }
+}
+
+class _SmsVerificationDialog extends StatefulWidget {
+  const _SmsVerificationDialog({
+    required this.casDio,
+    required this.username,
+  });
+
+  final Dio casDio;
+  final String username;
+
+  @override
+  State<_SmsVerificationDialog> createState() => _SmsVerificationDialogState();
+}
+
+class _SmsVerificationDialogState extends State<_SmsVerificationDialog> {
+  final _codeController = TextEditingController();
+  Timer? _countdownTimer;
+  CancelToken? _requestCancelToken;
+  int? _countdown;
+  String? _maskedMobile;
+  String? _errorText;
+  bool _sending = false;
+  bool _verifying = false;
+
+  @override
+  void dispose() {
+    _requestCancelToken?.cancel('dialog_disposed');
+    _stopTimer();
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  void _stopTimer() {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+  }
+
+  void _startCountdown(int seconds) {
+    _stopTimer();
+    final total = seconds > 0 ? seconds : 60;
+    setState(() => _countdown = total);
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        if (_countdown != null && _countdown! > 1) {
+          _countdown = _countdown! - 1;
+        } else {
+          _countdown = null;
+          _stopTimer();
+        }
+      });
+    });
+  }
+
+  void _dismiss([_Verification? result]) {
+    _requestCancelToken?.cancel('user_dismissed');
+    Get.back<_Verification>(result: result);
+  }
+
+  Future<void> _sendCode() async {
+    if (_sending || _countdown != null) return;
+    final token = CancelToken();
+    _requestCancelToken = token;
+    setState(() {
+      _sending = true;
+      _errorText = null;
+    });
+    try {
+      final resp = await LoginService.sendDynamicCode(
+        dio: widget.casDio,
+        username: widget.username,
+        cancelToken: token,
+      );
+      if (!mounted || token.isCancelled) return;
+      setState(() => _maskedMobile = resp.mobile);
+      _startCountdown(resp.codeTime ?? 120);
+      toastSuccess0(resp.returnMessage ?? '验证码已发送');
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel || !mounted) return;
+      final isTimeout = e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout;
+      setState(() {
+        _errorText = isTimeout
+            ? '发送验证码超时，请重试或改用网页登录'
+            : '发送验证码失败，请稍后重试';
+      });
+      toastFailure(message: '发送验证码失败', error: e);
+    } catch (e) {
+      if (!mounted || token.isCancelled) return;
+      setState(() => _errorText = e.toString());
+      toastFailure(message: '发送验证码失败', error: e);
+    } finally {
+      if (identical(_requestCancelToken, token)) {
+        _requestCancelToken = null;
+      }
+      if (mounted) {
+        setState(() => _sending = false);
+      }
     }
+  }
 
-    final result = await Get.dialog<_Verification>(
-      StatefulBuilder(
-        builder: (context, setState) {
-          Future<void> startCountdown(int seconds) async {
-            stopTimer();
-            setState(() {
-              countdown = seconds;
-            });
-            countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-              setState(() {
-                if (countdown != null && countdown! > 1) {
-                  countdown = countdown! - 1;
-                } else {
-                  countdown = null;
-                  stopTimer();
-                }
-              });
-            });
-          }
+  Future<void> _verifyCode() async {
+    if (_verifying) return;
+    final code = _codeController.text.trim();
+    if (code.isEmpty) {
+      setState(() => _errorText = '请输入短信验证码');
+      toastFailure0('请输入验证码');
+      return;
+    }
+    final token = CancelToken();
+    _requestCancelToken = token;
+    setState(() {
+      _verifying = true;
+      _errorText = null;
+    });
+    try {
+      final resp = await LoginService.reAuthCheck(
+        dio: widget.casDio,
+        code: code,
+        cancelToken: token,
+      );
+      if (!mounted || token.isCancelled) return;
+      if (resp.code == 'reAuth_success') {
+        toastSuccess0('验证成功');
+        Get.back<_Verification>(result: _Verification.sms);
+      } else {
+        final msg = resp.msg?.trim().isNotEmpty == true
+            ? resp.msg!.trim()
+            : '验证失败，请核对验证码后重试';
+        setState(() => _errorText = msg);
+        toastFailure0(msg);
+      }
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.cancel || !mounted) return;
+      final isTimeout = e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout;
+      final msg = isTimeout ? '验证请求超时，请重试或改用网页登录' : '网络异常，请重试或改用网页登录';
+      setState(() => _errorText = msg);
+      toastFailure0(msg);
+    } catch (e) {
+      if (!mounted || token.isCancelled) return;
+      setState(() => _errorText = e.toString());
+      toastFailure(message: '验证失败', error: e);
+    } finally {
+      if (identical(_requestCancelToken, token)) {
+        _requestCancelToken = null;
+      }
+      if (mounted) {
+        setState(() => _verifying = false);
+      }
+    }
+  }
 
-          Future<void> sendCode() async {
-            if (sending) return;
-            setState(() {
-              sending = true;
-            });
-            try {
-              final resp = await LoginService.sendDynamicCode(
-                dio: casDio,
-                username: username,
-              );
-              if (!context.mounted || !sending) return;
-              maskedMobile = resp.mobile;
-              final seconds = resp.codeTime ?? 120;
-              await startCountdown(seconds);
-              final message = resp.returnMessage ?? '验证码已发送';
-              toastSuccess0(message);
-            } catch (e) {
-              if (!context.mounted || !sending) return;
-              toastFailure(message: '发送验证码失败', error: e);
-            } finally {
-              if (context.mounted) {
-                setState(() => sending = false);
-              }
-            }
-          }
-
-          Future<void> verifyCode() async {
-            if (verifying) return;
-            final code = codeController.text.trim();
-            if (code.isEmpty) {
-              toastFailure0('请输入验证码');
-              return;
-            }
-            setState(() {
-              verifying = true;
-            });
-            try {
-              final resp = await LoginService.reAuthCheck(
-                dio: casDio,
-                code: code,
-              );
-              if (!context.mounted || !verifying) return;
-              if (resp.code == 'reAuth_success') {
-                toastSuccess0('验证成功');
-                Get.back(result: _Verification.sms);
-              } else {
-                toastFailure0(resp.msg ?? '验证失败，请重试');
-              }
-            } catch (e) {
-              if (!context.mounted || !verifying) return;
-              toastFailure(message: '验证失败', error: e);
-            } finally {
-              if (context.mounted) {
-                setState(() => verifying = false);
-              }
-            }
-          }
-
-          return AlertDialog(
-            title: const Text('短信验证'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: const Text('短信二次验证'),
+      content: SizedBox(
+        width: 340,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '智慧校园要求短信二次验证，请先发送验证码并输入完成验证。验证通过后将自动申请信任本设备。',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+                height: 1.45,
+              ),
+            ),
+            if (_maskedMobile != null && _maskedMobile!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.sms_outlined,
+                      size: 15,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        '已发送至 $_maskedMobile',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: scheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('智慧校园要求短信二次验证，请先发送验证码并输入完成验证。验证通过后将自动申请信任本设备，减少重复验证。'),
-                if (maskedMobile != null) ...[
-                  const SizedBox(height: 8),
-                  Text('验证码已发送到：$maskedMobile'),
-                ],
-                const SizedBox(height: 12),
-                TextField(
-                  controller: codeController,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: '短信验证码',
-                    hintText: '请输入短信验证码',
-                    prefixIcon: const Icon(Icons.message),
-                    suffixIcon: countdown == null
-                        ? IconButton(
-                            onPressed: sending ? null : sendCode,
-                            icon: sending
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.send),
-                          )
-                        : Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8.0),
-                            child: Center(
-                              child: Text('${countdown!}s'),
-                            ),
-                          ),
-                    border: const OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(16)),
+                Expanded(
+                  child: TextField(
+                    controller: _codeController,
+                    autofocus: true,
+                    keyboardType: TextInputType.number,
+                    textInputAction: TextInputAction.done,
+                    autofillHints: const [AutofillHints.oneTimeCode],
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 3,
+                      color: scheme.onSurface,
                     ),
+                    onChanged: (_) {
+                      if (_errorText != null) {
+                        setState(() => _errorText = null);
+                      }
+                    },
+                    onSubmitted: (_) => _verifyCode(),
+                    decoration: const InputDecoration(
+                      labelText: '短信验证码',
+                      hintText: '6 位数字',
+                      isDense: true,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(12)),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  height: 48,
+                  child: FilledButton.tonal(
+                    onPressed: (_sending || _countdown != null)
+                        ? null
+                        : _sendCode,
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: _sending
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Text(
+                            _countdown == null ? '发送' : '${_countdown!}s',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
                   ),
                 ),
               ],
             ),
-            actions: [
-              TextButton(
-                onPressed: verifying
-                    ? null
-                    : () {
-                        Get.back<_Verification>();
-                      },
-                child: const Text('取消'),
-              ),
-              TextButton(
-                onPressed: verifying
-                    ? null
-                    : () => Get.back(result: _Verification.web),
-                child: const Text('改用网页登录'),
-              ),
-              FilledButton(
-                onPressed: verifying ? null : verifyCode,
-                child: verifying
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                        ),
-                      )
-                    : const Text('验证并继续'),
+            if (_errorText != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _errorText!,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: scheme.error,
+                  height: 1.35,
+                ),
               ),
             ],
-          );
-        },
+          ],
+        ),
       ),
-      barrierDismissible: false,
+      actions: [
+        TextButton(
+          onPressed: () => _dismiss(),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () => _dismiss(_Verification.web),
+          child: const Text('改用网页登录'),
+        ),
+        FilledButton(
+          onPressed: _verifying ? null : _verifyCode,
+          child: _verifying
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                  ),
+                )
+              : const Text('验证并继续'),
+        ),
+      ],
     );
-
-    sending = false;
-    verifying = false;
-    stopTimer();
-    codeController.dispose();
-    return result;
   }
 }

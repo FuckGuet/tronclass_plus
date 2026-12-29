@@ -185,16 +185,16 @@ class ChangkeClient {
               RedirectInterceptor(() => instance.dio),
             ]);
 
-      // 创建 CAS Dio 实例（用于 CAS 认证）
+      // 创建 CAS Dio 实例（用于 CAS 认证，合理设置超时避免节点卡死时无限转圈）
       instance._casDio = Dio(
         BaseOptions(
           baseUrl: 'https://cas.guet.edu.cn/',
           headers: AppUserAgent.casHeaders(username, orgKey: orgKey),
           followRedirects: false,
           validateStatus: (status) => status != null,
-          connectTimeout: const Duration(minutes: 1),
-          receiveTimeout: const Duration(minutes: 5),
-          sendTimeout: const Duration(minutes: 5),
+          connectTimeout: const Duration(seconds: 20),
+          receiveTimeout: const Duration(seconds: 25),
+          sendTimeout: const Duration(seconds: 20),
         ),
       )..interceptors.addAll([
           CookieManager(instance._cookieJar),
@@ -202,12 +202,6 @@ class ChangkeClient {
           RefererInterceptor(),
           RedirectInterceptor(() => instance.casDio),
         ]);
-
-      // setupHttpProxy(
-      //   instance.casDio,
-      //   proxyUrl: "http://172.16.0.163:9000",
-      //   allowBadCertificate: true,
-      // );
 
       // 从 GetStorage 同步读取 session，读到的要是老键上的就顺手迁过来
       final session = _readSession(orgKey, apiHost, username);
@@ -281,15 +275,20 @@ class ChangkeClient {
     }
   }
 
-  /// 登录：获取并保存新的 session
+  /// 登录：获取并保存新的 session。
+  /// [clearSessionCookies] 默认为 true，会在登录前清理旧的 CAS 会话 cookie；
+  /// 刚完成短信二次验证后重试时应传 false，保留已通过验证的 CAS 会话。
   Future<void> login({
     required String username,
     required String password,
     required CaptchaRequester captchaRequester,
+    bool clearSessionCookies = true,
   }) async {
     try {
-      // 登录前清理过期的 CAS 会话 cookie，避免残留会话导致误报“密码错误”
-      await removeCasSessionCookies(_cookieJar);
+      if (clearSessionCookies) {
+        // 登录前清理过期的 CAS 会话 cookie，避免残留会话导致误报“密码错误”
+        await removeCasSessionCookies(_cookieJar);
+      }
       final session = await TronClassService.login(
         _casDio, // CAS 认证
         _dio, // 普通请求

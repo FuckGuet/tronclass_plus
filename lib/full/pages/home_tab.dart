@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:get/get.dart';
-import 'package:tronclass/common/toast.dart';
+import 'package:tronclass/full/config/full_mode_config.dart';
 import 'package:tronclass/full/data/tron_full_models.dart';
 import 'package:tronclass/full/pages/bulletins_page.dart';
 import 'package:tronclass/full/pages/course_detail_page.dart';
@@ -9,6 +9,7 @@ import 'package:tronclass/full/pages/full_shell_controller.dart';
 import 'package:tronclass/full/pages/timetable_page.dart';
 import 'package:tronclass/full/pages/todo_list_page.dart';
 import 'package:tronclass/full/theme/tron_theme.dart';
+import 'package:tronclass/full/widgets/join_course_dialog.dart';
 import 'package:tronclass/routes.dart';
 
 /// 仿原版畅课 2.17.0 首页（`6175.*.css` / `6175.44453a9a.js`）+ 全量 Plus 功能原生接入。
@@ -31,16 +32,23 @@ class FullHomeTab extends StatelessWidget {
           final todos = controller.todos.take(5).toList();
           final recent = controller.recentCourses.take(8).toList();
           final bulletins = controller.orgBulletins.take(3).toList();
+          final showRollcall = !FullModeConfig.isRollcallHidden;
 
           return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.zero,
             children: [
               _buildTopBar(context, loggedIn),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                child: _buildActionsCard(context, ongoing, bulletins),
-              ),
+              if (showRollcall || bulletins.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                  child: _buildActionsCard(
+                    context,
+                    ongoing,
+                    bulletins,
+                    showRollcall: showRollcall,
+                  ),
+                ),
               _buildCircleActions(context),
               if (!loggedIn || authExpired)
                 Padding(
@@ -85,7 +93,7 @@ class FullHomeTab extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
                     scrollDirection: Axis.horizontal,
                     itemCount: recent.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 10),
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
                     itemBuilder: (context, index) {
                       final course = recent[index];
                       return _LastVisitedCourseCard(
@@ -179,12 +187,12 @@ class FullHomeTab extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: '签到记录',
+            tooltip: '下载管理',
             icon: Icon(
-              Icons.history_rounded,
+              Icons.download_for_offline_outlined,
               color: TronTheme.subtitleColor(context),
             ),
-            onPressed: () => Get.toNamed(AppRoute.rollcallHistoryPage),
+            onPressed: () => Get.toNamed(AppRoute.downloadsPage),
           ),
           InkWell(
             borderRadius: BorderRadius.circular(18),
@@ -234,118 +242,115 @@ class FullHomeTab extends StatelessWidget {
   Widget _buildActionsCard(
     BuildContext context,
     int ongoing,
-    List<TronBulletin> bulletins,
-  ) {
+    List<TronBulletin> bulletins, {
+    required bool showRollcall,
+  }) {
     return TronCard(
       padding: const EdgeInsets.all(14),
-      radius: 12,
+      radius: 14,
       child: Column(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: TronGradientActionTile(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF00BBBD), Color(0xFF0EB0D4)],
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
-                  ),
-                  icon: SvgPicture.asset(
-                    'assets/images/scan_code.svg',
-                    width: 24,
-                    height: 24,
-                    colorFilter: const ColorFilter.mode(
-                      Colors.white,
-                      BlendMode.srcIn,
+          if (showRollcall) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: TronGradientActionTile(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF00BBBD), Color(0xFF0EB0D4)],
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
                     ),
+                    icon: SvgPicture.asset(
+                      'assets/images/scan_code.svg',
+                      width: 24,
+                      height: 24,
+                      colorFilter: const ColorFilter.mode(
+                        Colors.white,
+                        BlendMode.srcIn,
+                      ),
+                    ),
+                    label: '扫码',
+                    onTap: () => FullModeConfig.openPlusRollcall(qr: true),
                   ),
-                  label: '扫码',
-                  onTap: () async {
-                    if (await controller.ensureLoggedIn()) {
-                      Get.toNamed(AppRoute.qrRollcallsPage);
-                    }
-                  },
                 ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TronGradientActionTile(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF59BE30), Color(0xFF44BE30)],
-                    begin: Alignment.centerRight,
-                    end: Alignment.centerLeft,
-                  ),
-                  icon: SvgPicture.asset(
-                    'assets/images/sign.svg',
-                    width: 24,
-                    height: 24,
-                    colorFilter: const ColorFilter.mode(
-                      Colors.white,
-                      BlendMode.srcIn,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TronGradientActionTile(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF59BE30), Color(0xFF44BE30)],
+                      begin: Alignment.centerRight,
+                      end: Alignment.centerLeft,
                     ),
+                    icon: SvgPicture.asset(
+                      'assets/images/sign.svg',
+                      width: 24,
+                      height: 24,
+                      colorFilter: const ColorFilter.mode(
+                        Colors.white,
+                        BlendMode.srcIn,
+                      ),
+                    ),
+                    label: '签到',
+                    badgeText: ongoing > 0 ? '$ongoing 进行中' : null,
+                    onTap: () => FullModeConfig.openPlusRollcall(),
                   ),
-                  label: '签到',
-                  badgeText: ongoing > 0 ? '$ongoing 进行中' : null,
-                  onTap: () async {
-                    if (await controller.ensureLoggedIn()) {
-                      Get.toNamed(AppRoute.rollcallListPage);
-                    }
-                  },
+                ),
+              ],
+            ),
+            if (ongoing > 0) ...[
+              const SizedBox(height: 10),
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => FullModeConfig.openPlusRollcall(),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: TronColors.apple.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: TronColors.apple,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '当前有 $ongoing 个进行中签到 · 立即雷达/数字签到',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: TronColors.success,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: TronColors.success,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
-          ),
-          if (ongoing > 0) ...[
-            const SizedBox(height: 10),
-            InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => Get.toNamed(AppRoute.rollcallListPage),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: TronColors.apple.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 8,
-                      height: 8,
-                      decoration: const BoxDecoration(
-                        color: TronColors.apple,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '当前有 $ongoing 个进行中签到 · 立即雷达/数字签到',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: TronColors.success,
-                        ),
-                      ),
-                    ),
-                    const Icon(
-                      Icons.chevron_right,
-                      size: 18,
-                      color: TronColors.success,
-                    ),
-                  ],
-                ),
-              ),
-            ),
           ],
           if (bulletins.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Divider(height: 1, color: TronTheme.borderColor(context)),
-            const SizedBox(height: 8),
+            if (showRollcall) ...[
+              const SizedBox(height: 10),
+              Divider(height: 1, color: TronTheme.borderColor(context)),
+              const SizedBox(height: 8),
+            ],
             InkWell(
               borderRadius: BorderRadius.circular(6),
               onTap: () =>
@@ -435,7 +440,7 @@ class FullHomeTab extends StatelessWidget {
               onTap: () async {
                 if (await controller.ensureLoggedIn()) {
                   if (context.mounted) {
-                    _showJoinCourseDialog(context);
+                    showJoinCourseDialog(context, controller);
                   }
                 }
               },
@@ -460,15 +465,16 @@ class FullHomeTab extends StatelessWidget {
 
   Widget _buildAuthPromptCard(BuildContext context, bool authExpired) {
     return TronCard(
+      radius: 14,
       child: Row(
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: 42,
+            height: 42,
             decoration: BoxDecoration(
               color: (authExpired ? TronColors.warning : TronColors.primary)
                   .withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
               authExpired ? Icons.gpp_maybe_outlined : Icons.lock_outline,
@@ -493,7 +499,7 @@ class FullHomeTab extends StatelessWidget {
                 Text(
                   authExpired
                       ? '重新登录或切换其他已保存账号即可继续'
-                      : '登录后解锁课程、课表、作业与 Enhanced 签到',
+                      : '登录后解锁课程、课表、作业与 Plus 增强签到',
                   style: TextStyle(
                     fontSize: 12,
                     color: TronTheme.infoColor(context),
@@ -536,51 +542,9 @@ class FullHomeTab extends StatelessWidget {
       ),
     );
   }
-
-  Future<void> _showJoinCourseDialog(BuildContext context) async {
-    final input = TextEditingController();
-    final submitted = await Get.dialog<bool>(
-      AlertDialog(
-        title: const Text('通过邀请码加入课程'),
-        content: TextField(
-          controller: input,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: '输入课程邀请码',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back(result: false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: TronColors.primary),
-            onPressed: () => Get.back(result: true),
-            child: const Text('加入'),
-          ),
-        ],
-      ),
-    );
-    if (submitted != true) return;
-    final code = input.text.trim();
-    if (code.isEmpty) return;
-    try {
-      final ok = await controller.api.joinCourseByAccessCode(code);
-      if (ok) {
-        toastSuccess0('加入课程成功');
-        controller.loadCourses();
-      } else {
-        toastFailure0('加入失败，请核对邀请码');
-      }
-    } catch (e) {
-      toastFailure0('加入失败：$e');
-    }
-  }
 }
 
-/// 仿原版 `LastVisitedCourse__visitedCourse` 白底图文卡片（宽 164dp、顶部 90dp 封面、叠层圆角白底）。
+/// 仿原版 `LastVisitedCourse__visitedCourse` 白底图文卡片（统一 12dp 圆角与层次阴影）。
 class _LastVisitedCourseCard extends StatelessWidget {
   const _LastVisitedCourseCard({required this.course, required this.onTap});
 
@@ -591,19 +555,19 @@ class _LastVisitedCourseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return SizedBox(
-      width: 164,
+      width: 168,
       child: Container(
         decoration: BoxDecoration(
           color: TronTheme.cardColor(context),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(color: TronTheme.borderColor(context)),
           boxShadow: isDark
               ? null
               : const [
                   BoxShadow(
                     color: Color(0x0D000000),
-                    blurRadius: 10,
-                    offset: Offset(0, 2),
+                    blurRadius: 12,
+                    offset: Offset(0, 3),
                   ),
                 ],
         ),
@@ -616,7 +580,7 @@ class _LastVisitedCourseCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SizedBox(
-                  height: 90,
+                  height: 92,
                   width: double.infinity,
                   child: Stack(
                     fit: StackFit.expand,
@@ -626,7 +590,7 @@ class _LastVisitedCourseCard extends StatelessWidget {
                         coverUrl: course.cover,
                       ),
                       Positioned(
-                        right: 0,
+                        right: 8,
                         bottom: 8,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -634,10 +598,8 @@ class _LastVisitedCourseCard extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.black.withValues(alpha: 0.45),
-                            borderRadius: const BorderRadius.horizontal(
-                              left: Radius.circular(6),
-                            ),
+                            color: Colors.black.withValues(alpha: 0.48),
+                            borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             course.statusLabel,
@@ -653,57 +615,47 @@ class _LastVisitedCourseCard extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  child: Transform.translate(
-                    offset: const Offset(0, -5),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
-                      decoration: BoxDecoration(
-                        color: TronTheme.cardColor(context),
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          course.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            height: 1.25,
+                            color: TronTheme.titleColor(context),
+                          ),
                         ),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
+                        const Spacer(),
+                        if (course.courseCode.isNotEmpty)
                           Text(
-                            course.name,
-                            maxLines: 2,
+                            course.courseCode,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              height: 1.25,
-                              color: TronTheme.titleColor(context),
+                              fontSize: 11,
+                              color: TronTheme.infoColor(context),
                             ),
                           ),
-                          const Spacer(),
-                          if (course.courseCode.isNotEmpty)
-                            Text(
-                              course.courseCode,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: TronTheme.infoColor(context),
-                              ),
+                        if (course.instructorsText.isNotEmpty ||
+                            course.departmentName.isNotEmpty)
+                          Text(
+                            course.instructorsText.isNotEmpty
+                                ? course.instructorsText
+                                : course.departmentName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: TronTheme.subtitleColor(context),
                             ),
-                          if (course.instructorsText.isNotEmpty ||
-                              course.departmentName.isNotEmpty)
-                            Text(
-                              course.instructorsText.isNotEmpty
-                                  ? course.instructorsText
-                                  : course.departmentName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: TronTheme.subtitleColor(context),
-                              ),
-                            ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
                   ),
                 ),

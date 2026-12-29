@@ -1,15 +1,43 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:tronclass/common/toast.dart';
 import 'package:tronclass/full/data/tron_full_models.dart';
 import 'package:tronclass/full/pages/course_detail_page.dart';
 import 'package:tronclass/full/pages/full_shell_controller.dart';
 import 'package:tronclass/full/theme/tron_theme.dart';
+import 'package:tronclass/full/widgets/join_course_dialog.dart';
 
-class FullCoursesTab extends StatelessWidget {
+class FullCoursesTab extends StatefulWidget {
   const FullCoursesTab({super.key, required this.controller});
 
   final FullShellController controller;
+
+  @override
+  State<FullCoursesTab> createState() => _FullCoursesTabState();
+}
+
+class _FullCoursesTabState extends State<FullCoursesTab> {
+  late final TextEditingController _searchController;
+
+  FullShellController get controller => widget.controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(
+      text: controller.courseKeyword.value,
+    );
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  bool get _hasActiveFilters =>
+      controller.courseStatusFilter.value != 'all' ||
+      controller.selectedAcademicYearId.value != null ||
+      controller.selectedSemesterId.value != null;
 
   @override
   Widget build(BuildContext context) {
@@ -24,16 +52,40 @@ class FullCoursesTab extends StatelessWidget {
             onPressed: () async {
               if (await controller.ensureLoggedIn()) {
                 if (context.mounted) {
-                  _showJoinCourseDialog(context);
+                  showJoinCourseDialog(context, controller);
                 }
               }
             },
           ),
-          IconButton(
-            tooltip: '筛选',
-            icon: const Icon(Icons.tune_rounded),
-            onPressed: () => _showFilterSheet(context),
-          ),
+          Obx(() {
+            final filtered = _hasActiveFilters;
+            return IconButton(
+              tooltip: '筛选',
+              icon: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(
+                    Icons.tune_rounded,
+                    color: filtered ? TronColors.primary : null,
+                  ),
+                  if (filtered)
+                    Positioned(
+                      right: -2,
+                      top: -2,
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: TronColors.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              onPressed: () => _showFilterSheet(context),
+            );
+          }),
         ],
       ),
       body: Obx(() {
@@ -46,6 +98,7 @@ class FullCoursesTab extends StatelessWidget {
           );
         }
 
+        final keyword = controller.courseKeyword.value;
         return Column(
           children: [
             Container(
@@ -54,17 +107,28 @@ class FullCoursesTab extends StatelessWidget {
               child: Column(
                 children: [
                   TextField(
+                    controller: _searchController,
                     onChanged: (v) => controller.courseKeyword.value = v,
                     decoration: InputDecoration(
                       hintText: '搜索课程名称、编号或教师',
                       prefixIcon: const Icon(Icons.search, size: 20),
+                      suffixIcon: keyword.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: '清空搜索',
+                              icon: const Icon(Icons.close_rounded, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                controller.courseKeyword.value = '';
+                              },
+                            ),
                       isDense: true,
                       filled: true,
                       fillColor: Theme.of(context).brightness == Brightness.dark
                           ? Colors.white.withValues(alpha: 0.06)
                           : TronColors.pageBgLight,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(12),
                         borderSide: BorderSide.none,
                       ),
                     ),
@@ -72,7 +136,7 @@ class FullCoursesTab extends StatelessWidget {
                   const SizedBox(height: 10),
                   Obx(() {
                     final status = controller.courseStatusFilter.value;
-                    final options = const [
+                    const options = [
                       ('all', '全部'),
                       ('ongoing', '进行中'),
                       ('notStarted', '未开始'),
@@ -170,48 +234,6 @@ class FullCoursesTab extends StatelessWidget {
     );
   }
 
-  Future<void> _showJoinCourseDialog(BuildContext context) async {
-    final input = TextEditingController();
-    final submitted = await Get.dialog<bool>(
-      AlertDialog(
-        title: const Text('通过邀请码加入课程'),
-        content: TextField(
-          controller: input,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: '输入课程邀请码',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back(result: false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: TronColors.primary),
-            onPressed: () => Get.back(result: true),
-            child: const Text('加入'),
-          ),
-        ],
-      ),
-    );
-    if (submitted != true) return;
-    final code = input.text.trim();
-    if (code.isEmpty) return;
-    try {
-      final ok = await controller.api.joinCourseByAccessCode(code);
-      if (ok) {
-        toastSuccess0('加入课程成功');
-        controller.loadCourses();
-      } else {
-        toastFailure0('加入失败，请核对邀请码');
-      }
-    } catch (e) {
-      toastFailure0('加入失败：$e');
-    }
-  }
-
   /// 仿原版 `my-course-filter` 筛选面板（学年 / 学期 / 状态）。
   Future<void> _showFilterSheet(BuildContext context) async {
     if (!await controller.ensureLoggedIn()) return;
@@ -221,7 +243,7 @@ class FullCoursesTab extends StatelessWidget {
       isScrollControlled: true,
       backgroundColor: TronTheme.cardColor(context),
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
       builder: (ctx) {
         return SafeArea(
@@ -257,7 +279,7 @@ class FullCoursesTab extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    _FilterTitle(title: '课程状态'),
+                    const _FilterTitle(title: '课程状态'),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -278,7 +300,7 @@ class FullCoursesTab extends StatelessWidget {
                     ),
                     if (years.isNotEmpty) ...[
                       const SizedBox(height: 16),
-                      _FilterTitle(title: '学年'),
+                      const _FilterTitle(title: '学年'),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -303,7 +325,7 @@ class FullCoursesTab extends StatelessWidget {
                     ],
                     if (sems.isNotEmpty) ...[
                       const SizedBox(height: 16),
-                      _FilterTitle(title: '学期'),
+                      const _FilterTitle(title: '学期'),
                       Wrap(
                         spacing: 8,
                         runSpacing: 8,
@@ -447,14 +469,15 @@ class _CourseListCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = course.statusLabel;
     final statusColor = switch (status) {
-      '进行中' => TronColors.success,
-      '未开始' => TronColors.sky,
+      '进行中' => TronColors.primary,
+      '未开始' => TronColors.warning,
       '已归档' => TronColors.info,
       _ => TronColors.subtitle,
     };
 
     return TronCard(
       padding: const EdgeInsets.all(10),
+      radius: 14,
       onTap: onTap,
       child: Row(
         children: [
@@ -463,7 +486,7 @@ class _CourseListCard extends StatelessWidget {
             coverUrl: course.cover,
             width: 104,
             height: 86,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(10),
           ),
           Expanded(
             child: Padding(
@@ -472,27 +495,46 @@ class _CourseListCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: Text(
                           course.name,
-                          maxLines: 1,
+                          maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 15,
+                            fontSize: 14.5,
                             fontWeight: FontWeight.w600,
+                            height: 1.3,
                             color: TronTheme.titleColor(context),
                           ),
                         ),
                       ),
                       const SizedBox(width: 6),
-                      TronTag(label: status, color: statusColor),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: statusColor.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          status,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                            color: statusColor,
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 6),
                   if (course.instructorsText.isNotEmpty)
                     Text(
-                      '教师：${course.instructorsText}',
+                      course.instructorsText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -500,37 +542,23 @@ class _CourseListCard extends StatelessWidget {
                         color: TronTheme.subtitleColor(context),
                       ),
                     ),
-                  const SizedBox(height: 4),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      if (course.courseCode.isNotEmpty)
-                        Text(
-                          course.courseCode,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: TronTheme.infoColor(context),
-                          ),
-                        ),
-                      if (course.semesterName.isNotEmpty)
-                        Text(
-                          course.semesterName,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: TronTheme.infoColor(context),
-                          ),
-                        ),
-                      if (course.departmentName.isNotEmpty)
-                        Text(
+                  if (course.courseCode.isNotEmpty ||
+                      course.departmentName.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      [
+                        if (course.courseCode.isNotEmpty) course.courseCode,
+                        if (course.departmentName.isNotEmpty)
                           course.departmentName,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: TronTheme.infoColor(context),
-                          ),
-                        ),
-                    ],
-                  ),
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: TronTheme.infoColor(context),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
