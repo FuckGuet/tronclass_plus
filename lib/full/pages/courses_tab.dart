@@ -148,25 +148,49 @@ class _FullCoursesTabState extends State<FullCoursesTab> {
                       child: Row(
                         children: options.map((opt) {
                           final selected = status == opt.$1;
+                          final isDark =
+                              Theme.of(context).brightness == Brightness.dark;
                           return Padding(
                             padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(opt.$2),
-                              selected: selected,
-                              selectedColor: TronColors.primary.withValues(
-                                alpha: 0.16,
-                              ),
-                              labelStyle: TextStyle(
-                                fontSize: 12,
-                                color: selected
-                                    ? TronColors.primary
-                                    : TronTheme.subtitleColor(context),
-                                fontWeight: selected
-                                    ? FontWeight.w600
-                                    : FontWeight.normal,
-                              ),
-                              onSelected: (_) =>
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: () =>
                                   controller.courseStatusFilter.value = opt.$1,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? TronColors.primary.withValues(
+                                          alpha: 0.16,
+                                        )
+                                      : (isDark
+                                            ? Colors.white.withValues(
+                                                alpha: 0.08,
+                                              )
+                                            : TronColors.pageBgLight),
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: selected
+                                        ? TronColors.primary
+                                        : Colors.transparent,
+                                  ),
+                                ),
+                                child: Text(
+                                  opt.$2,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: selected
+                                        ? TronColors.primary
+                                        : TronTheme.subtitleColor(context),
+                                    fontWeight: selected
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                  ),
+                                ),
+                              ),
                             ),
                           );
                         }).toList(),

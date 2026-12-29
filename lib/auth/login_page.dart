@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:tronclass/auth/login_controller.dart';
 import 'package:tronclass/auth/web_login_credential.dart';
 import 'package:tronclass/data/org_store.dart';
+import 'package:tronclass/full/theme/tron_theme.dart';
 import 'package:tronclass/routes.dart';
 
 class LoginPage extends StatelessWidget {
@@ -206,6 +207,11 @@ class LoginPage extends StatelessWidget {
                                       ? null
                                       : controller.submit,
                                   style: FilledButton.styleFrom(
+                                    backgroundColor: TronColors.primary,
+                                    foregroundColor: Colors.white,
+                                    disabledBackgroundColor: TronColors.primary
+                                        .withValues(alpha: 0.65),
+                                    disabledForegroundColor: Colors.white,
                                     minimumSize: const Size(double.infinity, 50),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(14),
@@ -241,22 +247,47 @@ class LoginPage extends StatelessWidget {
                               ),
                               const SizedBox(height: 10),
                               Obx(
-                                () => OutlinedButton(
-                                  onPressed: controller.isSubmitting.value
-                                      ? null
-                                      : () => _loginOtherOrg(controller),
-                                  style: OutlinedButton.styleFrom(
-                                    minimumSize: const Size(double.infinity, 48),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
+                                () => Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        onPressed: controller.isSubmitting.value
+                                            ? null
+                                            : controller.loginGuetWithWeb,
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(0, 46),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                          ),
+                                        ),
+                                        child: const Text('桂电网页验证'),
+                                      ),
                                     ),
-                                  ),
-                                  child: const Text('其他学校登录'),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: OutlinedButton(
+                                        onPressed: controller.isSubmitting.value
+                                            ? null
+                                            : () => _loginOtherOrg(controller),
+                                        style: OutlinedButton.styleFrom(
+                                          minimumSize: const Size(0, 46),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                          ),
+                                        ),
+                                        child: const Text('其他学校登录'),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                               const SizedBox(height: 10),
                               Text(
-                                '其他学校将跳转至对应认证页，上方填写的账号密码会浮窗显示以便一键填充。',
+                                '短信验证异常或超时可使用「桂电网页验证」；其他学校将跳转对应认证页',
                                 style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(
                                       color: scheme.onSurfaceVariant,

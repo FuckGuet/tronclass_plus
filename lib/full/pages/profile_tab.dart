@@ -160,7 +160,18 @@ class _FullProfileTabState extends State<FullProfileTab> {
                 ),
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
+              child: Text(
+                '签到与账号',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: TronTheme.infoColor(context),
+                ),
+              ),
+            ),
             // Group 1 — TronClass Plus 核心增强功能
             _ProfileGroup(
               children: [
@@ -202,6 +213,17 @@ class _FullProfileTabState extends State<FullProfileTab> {
               ],
             ),
             const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
+              child: Text(
+                '学习与资源',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: TronTheme.infoColor(context),
+                ),
+              ),
+            ),
             // Group 2 — 学习与个人
             _ProfileGroup(
               children: [
@@ -211,7 +233,10 @@ class _FullProfileTabState extends State<FullProfileTab> {
                   title: '我的下载',
                   subtitle: '已下载课件 · 一键转发给 QQ 等',
                   trailingText: '${DownloadedFilesStorage.cachedCount()} 个文件',
-                  onTap: () => Get.toNamed(AppRoute.downloadsPage),
+                  onTap: () async {
+                    await Get.toNamed(AppRoute.downloadsPage);
+                    if (mounted) setState(() {});
+                  },
                 ),
                 _ProfileRow(
                   icon: Icons.calendar_month_outlined,
@@ -257,6 +282,17 @@ class _FullProfileTabState extends State<FullProfileTab> {
               ],
             ),
             const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
+              child: Text(
+                '系统与工具',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: TronTheme.infoColor(context),
+                ),
+              ),
+            ),
             // Group 3 — 系统与兜底视图
             _ProfileGroup(
               children: [
