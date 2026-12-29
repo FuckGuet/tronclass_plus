@@ -31,9 +31,9 @@ class _TronFullShellPageState extends State<TronFullShellPage> {
         ? Get.find<FullShellController>()
         : Get.put(FullShellController());
     _controller.ensureSyncedWithCurrentAccount();
-    if (AppUpdateService.shouldAutoCheckToday()) {
-      _autoUpdateTimer = Timer(const Duration(seconds: 3), () async {
-        if (mounted && AppUpdateService.shouldAutoCheckToday()) {
+    if (AppUpdateService.shouldAutoCheckOnLaunch()) {
+      _autoUpdateTimer = Timer(const Duration(milliseconds: 1200), () async {
+        if (mounted && AppUpdateService.shouldAutoCheckOnLaunch()) {
           await AppUpdateDialog.checkAndPrompt(context);
         }
       });

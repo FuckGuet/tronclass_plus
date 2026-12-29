@@ -52,6 +52,9 @@ class AppUpdateDialog extends StatefulWidget {
       return;
     }
     _busy = true;
+    if (!manual) {
+      AppUpdateService.markAutoCheckedThisLaunch();
+    }
     try {
       if (manual) _notice(context, '正在检查更新…');
       final info = await AppUpdateService.checkLatestUpdate(

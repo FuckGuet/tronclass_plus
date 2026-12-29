@@ -15,6 +15,7 @@ import 'package:tronclass/data/get_storage.dart';
 import 'package:tronclass/data/org_store.dart';
 import 'package:tronclass/data/service/login.dart';
 import 'package:tronclass/data/service/tronclass.dart';
+import 'package:tronclass/full/theme/tron_theme.dart';
 
 enum _Verification { sms, web }
 
@@ -100,7 +101,7 @@ class LoginController extends GetxController {
             username: username,
             password: password,
             captchaRequester: _showCaptchaDialog,
-            clearSessionCookies: !smsVerified,
+            clearSessionCookies: true,
           );
           break;
         } on CaptchaCancelledException {
@@ -197,6 +198,10 @@ class LoginController extends GetxController {
           ),
           FilledButton(
             onPressed: () => Get.back(result: true),
+            style: FilledButton.styleFrom(
+              backgroundColor: TronColors.primary,
+              foregroundColor: Colors.white,
+            ),
             child: const Text('改用网页登录'),
           ),
         ],
@@ -649,6 +654,10 @@ class _SmsVerificationDialogState extends State<_SmsVerificationDialog> {
         ),
         FilledButton(
           onPressed: _verifying ? null : _verifyCode,
+          style: FilledButton.styleFrom(
+            backgroundColor: TronColors.primary,
+            foregroundColor: Colors.white,
+          ),
           child: _verifying
               ? const SizedBox(
                   width: 18,

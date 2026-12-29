@@ -276,8 +276,10 @@ class ChangkeClient {
   }
 
   /// 登录：获取并保存新的 session。
-  /// [clearSessionCookies] 默认为 true，会在登录前清理旧的 CAS 会话 cookie；
-  /// 刚完成短信二次验证后重试时应传 false，保留已通过验证的 CAS 会话。
+  /// [clearSessionCookies] 默认为 true，会在登录前清理陈旧的 `JSESSIONID`/`route`；
+  /// 即便短信二次验证后重试，也应保留默认值 true（`removeCasSessionCookies`
+  /// 会保留 `CASTGC` 与 `MULTIFACTOR_BROWSER_FINGERPRINT`），避免旧会话停留在
+  /// 二次验证状态机里导致继续登录失败。
   Future<void> login({
     required String username,
     required String password,
