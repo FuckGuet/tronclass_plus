@@ -203,6 +203,15 @@ abstract final class AppUpdateService {
     await _channel.invokeMethod<bool>('installApk', {'path': filePath});
   }
 
+  static bool _autoCheckedThisLaunch = false;
+
+  static bool shouldAutoCheckOnLaunch() =>
+      isAndroid && !_autoCheckedThisLaunch;
+
+  static void markAutoCheckedThisLaunch() {
+    _autoCheckedThisLaunch = true;
+  }
+
   static String get _today => DateTime.now().toIso8601String().split('T').first;
 
   static bool shouldAutoCheckToday() =>
