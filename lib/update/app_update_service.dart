@@ -147,8 +147,8 @@ class BackgroundDownloadProgress {
 abstract final class AppUpdateService {
   static const _channel = MethodChannel('tronclass/app_update');
   static const _fallback = AppVersionInfo(
-    versionName: '2.0.14',
-    versionCode: 25,
+    versionName: '2.0.15',
+    versionCode: 26,
     supportedAbis: [],
   );
   static const releasesUrl = 'https://github.com/FuckGuet/tronclass_plus/releases';
