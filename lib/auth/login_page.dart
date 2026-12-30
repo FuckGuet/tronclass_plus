@@ -64,17 +64,13 @@ class LoginPage extends StatelessWidget {
                       children: [
                         const SizedBox(height: 8),
                         Center(
-                          child: Container(
-                            width: 56,
-                            height: 56,
-                            decoration: BoxDecoration(
-                              color: TronColors.primary,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: const Icon(
-                              Icons.qr_code_scanner_rounded,
-                              size: 28,
-                              color: Colors.white,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: Image.asset(
+                              'assets/images/app_icon.png',
+                              width: 64,
+                              height: 64,
+                              fit: BoxFit.cover,
                             ),
                           ),
                         ),
