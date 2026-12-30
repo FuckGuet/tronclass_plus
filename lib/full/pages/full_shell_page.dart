@@ -75,9 +75,7 @@ class _TronFullShellPageState extends State<TronFullShellPage> {
               unreadCount: unread,
               onTap: (i) {
                 _controller.tabIndex.value = i;
-                if (i == 2 &&
-                    _controller.isLoggedIn.value &&
-                    _controller.notifications.isEmpty) {
+                if (i == 2 && _controller.isLoggedIn.value) {
                   _controller.loadNotifications();
                 }
               },

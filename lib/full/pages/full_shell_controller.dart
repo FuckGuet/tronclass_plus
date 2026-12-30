@@ -1,6 +1,10 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:get/get.dart';
 import 'package:tronclass/auth/auth_controller.dart';
 import 'package:tronclass/data/changke_client.dart';
+import 'package:tronclass/data/get_storage.dart';
 import 'package:tronclass/data/org_store.dart';
 import 'package:tronclass/data/service/tronclass.dart';
 import 'package:tronclass/full/data/tron_full_api_service.dart';
@@ -337,6 +341,62 @@ class FullShellController extends GetxController {
     }
   }
 
+  String get _readIdsKey => 'notification_read_ids_$currentAccountKey';
+
+  String get _readAllBeforeKey =>
+      'notification_read_all_before_$currentAccountKey';
+
+  Set<String> _loadLocalReadIds() {
+    try {
+      final raw = networkCacheStorage.read(_readIdsKey);
+      if (raw is List) {
+        return raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toSet();
+      }
+    } catch (_) {}
+    return <String>{};
+  }
+
+  void _saveLocalReadIds(Set<String> ids) {
+    try {
+      final list = ids.toList();
+      final trimmed = list.length > 300
+          ? list.sublist(list.length - 300)
+          : list;
+      networkCacheStorage.write(_readIdsKey, trimmed);
+    } catch (_) {}
+  }
+
+  int _loadReadAllBeforeMs() {
+    try {
+      final raw = networkCacheStorage.read(_readAllBeforeKey);
+      if (raw is num) return raw.toInt();
+      if (raw is String) return int.tryParse(raw) ?? 0;
+    } catch (_) {}
+    return 0;
+  }
+
+  void _saveReadAllBeforeMs(int tsMs) {
+    try {
+      networkCacheStorage.write(_readAllBeforeKey, tsMs);
+    } catch (_) {}
+  }
+
+  bool _isLocallyRead(
+    TronNotificationItem item,
+    Set<String> readIds,
+    int readAllBeforeMs,
+  ) {
+    if (item.isRead) return true;
+    if (readIds.contains(item.id)) return true;
+    if (readAllBeforeMs > 0) {
+      final createdMs = item.createdAt?.millisecondsSinceEpoch;
+      if (createdMs == null || createdMs <= readAllBeforeMs) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<void> loadNotifications() async {
     if (!isLoggedIn.value) return;
     final gen = _syncGeneration;
@@ -368,8 +428,30 @@ class FullShellController extends GetxController {
         api.getUnreadNotificationCount(uid),
       ]);
       if (_isStale(gen, expectedKey)) return;
-      notifications.assignAll(results[0] as List<TronNotificationItem>);
-      unreadCount.value = results[1] as int;
+      final rawList = results[0] as List<TronNotificationItem>;
+      final serverUnread = results[1] as int;
+      final readIds = _loadLocalReadIds();
+      final readAllBeforeMs = _loadReadAllBeforeMs();
+
+      final normalizedList = rawList
+          .map(
+            (n) => _isLocallyRead(n, readIds, readAllBeforeMs) && !n.isRead
+                ? n.copyWith(isRead: true)
+                : n,
+          )
+          .toList();
+      final localUnreadInList =
+          normalizedList.where((n) => !n.isRead).length;
+
+      notifications.assignAll(normalizedList);
+      if (readAllBeforeMs > 0) {
+        unreadCount.value = localUnreadInList;
+      } else {
+        final locallyMarkedCount = rawList
+            .where((n) => !n.isRead && readIds.contains(n.id))
+            .length;
+        unreadCount.value = max(0, serverUnread - locallyMarkedCount);
+      }
     } on TronClassAuthExpiredException {
       if (_isStale(gen, expectedKey)) return;
       authExpired.value = true;
@@ -384,14 +466,48 @@ class FullShellController extends GetxController {
     }
   }
 
+  Future<void> markNotificationRead(TronNotificationItem item) async {
+    if (!isLoggedIn.value) return;
+    final readIds = _loadLocalReadIds();
+    final newlyAdded = readIds.add(item.id);
+    if (newlyAdded) {
+      _saveLocalReadIds(readIds);
+    }
+
+    final idx = notifications.indexWhere((n) => n.id == item.id);
+    if (idx != -1 && !notifications[idx].isRead) {
+      notifications[idx] = notifications[idx].copyWith(isRead: true);
+      unreadCount.value = (unreadCount.value - 1).clamp(0, 9999);
+    }
+
+    final uid = profile.value?.id ?? 0;
+    if (uid > 0 && item.id.trim().isNotEmpty) {
+      unawaited(
+        api.markNotificationItemRead(uid, item.id).catchError((_) => false),
+      );
+    }
+  }
+
   Future<void> markAllNotificationsRead() async {
     if (!isLoggedIn.value) return;
+    var maxItemMs = 0;
+    for (final item in notifications) {
+      final ms = item.createdAt?.millisecondsSinceEpoch ?? 0;
+      if (ms > maxItemMs) maxItemMs = ms;
+    }
+    final nowMs = max(DateTime.now().millisecondsSinceEpoch, maxItemMs);
+    _saveReadAllBeforeMs(nowMs);
+
+    if (notifications.any((n) => !n.isRead)) {
+      notifications.assignAll(
+        notifications.map((n) => n.isRead ? n : n.copyWith(isRead: true)),
+      );
+    }
+    unreadCount.value = 0;
+
     final uid = profile.value?.id ?? 0;
-    if (uid <= 0) return;
-    final ok = await api.markNotificationsRead(uid);
-    if (ok) {
-      unreadCount.value = 0;
-      await loadNotifications();
+    if (uid > 0) {
+      unawaited(api.markNotificationsRead(uid).catchError((_) => false));
     }
   }
 }

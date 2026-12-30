@@ -341,13 +341,60 @@ mixin _TronProfileAndCoursesApi on _TronFullApiBase {
     List<String> types = const [],
   }) async {
     final qp = types.isEmpty ? null : <String, dynamic>{'types': types};
-    final resp = await _client.post(
-      '$_ntfBase/users/$userId/notifications/read',
+    final path = '$_ntfBase/users/$userId/notifications/read';
+    var resp = await _client.post(
+      path,
       queryParameters: qp,
-      options: Options(listFormat: ListFormat.multi),
+      options: Options(
+        listFormat: ListFormat.multi,
+        validateStatus: (status) => status != null && status < 500,
+      ),
     );
     _checkAuth(resp);
-    return resp.statusCode == 200 || resp.statusCode == 201;
+    if (resp.statusCode == 405) {
+      resp = await _client.put(
+        path,
+        queryParameters: qp,
+        options: Options(
+          listFormat: ListFormat.multi,
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+      _checkAuth(resp);
+    }
+    return resp.statusCode != null &&
+        resp.statusCode! >= 200 &&
+        resp.statusCode! < 300;
+  }
+
+  Future<bool> markNotificationItemRead(
+    int userId,
+    String notificationId,
+  ) async {
+    final id = notificationId.trim();
+    if (id.isEmpty) return false;
+    final path = '$_ntfBase/users/$userId/notifications/$id/read';
+    try {
+      var resp = await _client.post(
+        path,
+        options: Options(
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+      if (resp.statusCode == 405) {
+        resp = await _client.put(
+          path,
+          options: Options(
+            validateStatus: (status) => status != null && status < 500,
+          ),
+        );
+      }
+      return resp.statusCode != null &&
+          resp.statusCode! >= 200 &&
+          resp.statusCode! < 300;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<List<TronBulletin>> getOrgBulletins() async {
