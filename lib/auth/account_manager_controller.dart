@@ -15,6 +15,8 @@ import 'package:tronclass/full/pages/full_shell_controller.dart';
 import 'package:tronclass/routes.dart';
 
 class AccountManagerController extends GetxController {
+  static bool _isSwitching = false;
+
   final accounts = <SavedAccount>[].obs;
   final isProcessing = false.obs;
   final currentUsername = ''.obs;
@@ -50,6 +52,11 @@ class AccountManagerController extends GetxController {
 
   /// 可复用的会话切换逻辑：探活成功后激活目标账号并同步全局状态。
   static Future<bool> switchAccountSession(SavedAccount account) async {
+    if (_isSwitching) {
+      toastFailure0('正在切换账号，请稍候');
+      return false;
+    }
+    _isSwitching = true;
     try {
       final client = ChangkeClient.getInstance(
         username: account.username,
@@ -91,6 +98,8 @@ class AccountManagerController extends GetxController {
     } catch (e) {
       toastFailure0('切换失败：$e');
       return false;
+    } finally {
+      _isSwitching = false;
     }
   }
 

@@ -396,7 +396,7 @@ class DownloadedFilesStorage {
       toastFailure0('本地文件已不存在');
       return;
     }
-    if (!Platform.isAndroid) {
+    if (kIsWeb || !Platform.isAndroid) {
       toastSuccess0('当前平台暂不支持直接打开，已切换为分享');
       await shareRecord(record);
       return;

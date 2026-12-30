@@ -212,12 +212,20 @@ class MainActivity : FlutterActivity() {
                     }
                     val src = File(rawPath).canonicalFile
                     val dataDirPrefix = File(applicationInfo.dataDir).canonicalPath + File.separator
-                    if (!src.isFile || !src.path.startsWith(dataDirPrefix)) {
-                        result.error("invalidPath", "文件路径无效或不在应用沙盒内", null)
+                    if (!src.isFile ||
+                        !src.path.startsWith(dataDirPrefix) ||
+                        src.parentFile?.name != "tronclass_downloads"
+                    ) {
+                        result.error("invalidPath", "文件路径无效或不在已下载目录内", null)
                         return
                     }
                     val previewDir = File(cacheDir, "open_preview").apply { mkdirs() }
                     val previewFile = File(previewDir, src.name)
+                    previewDir.listFiles()?.forEach { existing ->
+                        if (existing.isFile && existing.name != previewFile.name) {
+                            existing.delete()
+                        }
+                    }
                     if (!previewFile.exists() ||
                         previewFile.length() != src.length() ||
                         previewFile.lastModified() != src.lastModified()
