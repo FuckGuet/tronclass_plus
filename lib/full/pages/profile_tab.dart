@@ -65,21 +65,17 @@ class _FullProfileTabState extends State<FullProfileTab> {
         return ListView(
           padding: EdgeInsets.zero,
           children: [
-            // 渐变头部：左大字姓名 + 学号/院系/学校，右白边圆头像（点击进入资料与头像页）
+            // 干净纯色头部卡片：左姓名与学号/院系/学校，右清爽圆头像（点击进入资料与头像页）
             GestureDetector(
               onTap: loggedIn
                   ? () => Get.to(() => ProfileEditPage(controller: controller))
                   : controller.openLogin,
               child: Container(
-                padding: EdgeInsets.fromLTRB(22, topPad + 26, 22, 28),
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xFF00BBBD), Color(0xFF0EB0D4)],
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
-                  ),
-                  borderRadius: BorderRadius.vertical(
-                    bottom: Radius.circular(24),
+                padding: EdgeInsets.fromLTRB(20, topPad + 22, 20, 22),
+                decoration: BoxDecoration(
+                  color: TronTheme.cardColor(context),
+                  border: Border(
+                    bottom: BorderSide(color: TronTheme.borderColor(context)),
                   ),
                 ),
                 child: Row(
@@ -92,9 +88,9 @@ class _FullProfileTabState extends State<FullProfileTab> {
                             loggedIn ? controller.displayName : '点击登录畅课',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 24,
+                            style: TextStyle(
+                              color: TronTheme.titleColor(context),
+                              fontSize: TronFontSize.title,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -105,8 +101,8 @@ class _FullProfileTabState extends State<FullProfileTab> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.9),
-                                fontSize: 13,
+                                color: TronTheme.infoColor(context),
+                                fontSize: TronFontSize.caption,
                               ),
                             ),
                           ],
@@ -117,7 +113,9 @@ class _FullProfileTabState extends State<FullProfileTab> {
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.2),
+                              color: TronColors.primary.withValues(
+                                alpha: isDark ? 0.18 : 0.1,
+                              ),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
@@ -125,8 +123,8 @@ class _FullProfileTabState extends State<FullProfileTab> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11.5,
+                                color: TronColors.primary,
+                                fontSize: TronFontSize.caption,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -135,26 +133,21 @@ class _FullProfileTabState extends State<FullProfileTab> {
                       ),
                     ),
                     const SizedBox(width: 14),
-                    Container(
-                      padding: const EdgeInsets.all(2.5),
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
+                    CircleAvatar(
+                      radius: 28,
+                      backgroundColor: TronColors.primary.withValues(
+                        alpha: isDark ? 0.18 : 0.1,
                       ),
-                      child: CircleAvatar(
-                        radius: 28,
-                        backgroundColor: Colors.white,
-                        backgroundImage: avatarUrl.isNotEmpty
-                            ? NetworkImage(avatarUrl)
-                            : null,
-                        child: avatarUrl.isNotEmpty
-                            ? null
-                            : const Icon(
-                                Icons.person_rounded,
-                                color: TronColors.primary,
-                                size: 32,
-                              ),
-                      ),
+                      backgroundImage: avatarUrl.isNotEmpty
+                          ? NetworkImage(avatarUrl)
+                          : null,
+                      child: avatarUrl.isNotEmpty
+                          ? null
+                          : const Icon(
+                              Icons.person_rounded,
+                              color: TronColors.primary,
+                              size: 30,
+                            ),
                     ),
                   ],
                 ),
@@ -177,27 +170,23 @@ class _FullProfileTabState extends State<FullProfileTab> {
               children: [
                 _ProfileRow(
                   icon: Icons.how_to_reg_outlined,
-                  iconColor: TronColors.apple,
                   title: '在线签到',
                   subtitle: '雷达地图选点 · 数字签到',
                   onTap: () => FullModeConfig.openPlusRollcall(),
                 ),
                 _ProfileRow(
                   icon: Icons.qr_code_scanner_rounded,
-                  iconColor: TronColors.primary,
                   title: '扫码签到',
                   subtitle: '相机 / 相册二维码秒签',
                   onTap: () => FullModeConfig.openPlusRollcall(qr: true),
                 ),
                 _ProfileRow(
                   icon: Icons.history_rounded,
-                  iconColor: TronColors.sky,
                   title: '本地签到记录',
                   onTap: () => Get.toNamed(AppRoute.rollcallHistoryPage),
                 ),
                 _ProfileRow(
                   icon: Icons.switch_account_outlined,
-                  iconColor: TronColors.purple,
                   title: '管理与切换账号',
                   trailingText: loggedIn
                       ? controller.loginMethodLabel
@@ -206,7 +195,6 @@ class _FullProfileTabState extends State<FullProfileTab> {
                 ),
                 _ProfileRow(
                   icon: Icons.backup_outlined,
-                  iconColor: TronColors.warning,
                   title: '数据备份与恢复',
                   onTap: () => _showBackupSheet(context),
                 ),
@@ -229,7 +217,6 @@ class _FullProfileTabState extends State<FullProfileTab> {
               children: [
                 _ProfileRow(
                   icon: Icons.download_for_offline_outlined,
-                  iconColor: TronColors.primary,
                   title: '我的下载',
                   subtitle: '已下载课件 · 一键转发给 QQ 等',
                   trailingText: '${DownloadedFilesStorage.cachedCount()} 个文件',
@@ -240,7 +227,6 @@ class _FullProfileTabState extends State<FullProfileTab> {
                 ),
                 _ProfileRow(
                   icon: Icons.calendar_month_outlined,
-                  iconColor: TronColors.sky,
                   title: '我的课表',
                   onTap: () async {
                     if (await controller.ensureLoggedIn()) {
@@ -250,7 +236,6 @@ class _FullProfileTabState extends State<FullProfileTab> {
                 ),
                 _ProfileRow(
                   icon: Icons.check_circle_outline,
-                  iconColor: TronColors.warning,
                   title: '我的待办',
                   onTap: () async {
                     if (await controller.ensureLoggedIn()) {
@@ -260,7 +245,6 @@ class _FullProfileTabState extends State<FullProfileTab> {
                 ),
                 _ProfileRow(
                   icon: Icons.campaign_outlined,
-                  iconColor: TronColors.apple,
                   title: '学校公告',
                   onTap: () async {
                     if (await controller.ensureLoggedIn()) {
@@ -270,7 +254,6 @@ class _FullProfileTabState extends State<FullProfileTab> {
                 ),
                 _ProfileRow(
                   icon: Icons.badge_outlined,
-                  iconColor: TronColors.purple,
                   title: '个人资料与头像',
                   subtitle: '更换头像、姓名、邮箱、手机号',
                   onTap: () async {
@@ -298,7 +281,6 @@ class _FullProfileTabState extends State<FullProfileTab> {
               children: [
                 _ProfileRow(
                   icon: Icons.system_update_outlined,
-                  iconColor: TronColors.primary,
                   title: '检查更新',
                   trailingText: 'v$_version',
                   onTap: () => AppUpdateDialog.checkAndPrompt(
@@ -342,7 +324,7 @@ class _FullProfileTabState extends State<FullProfileTab> {
               child: Text(
                 'TronClass Plus $_version',
                 style: const TextStyle(
-                  fontSize: 12.5,
+                  fontSize: TronFontSize.caption,
                   color: TronColors.placeholder,
                 ),
               ),
@@ -436,7 +418,6 @@ class _ProfileGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final items = <Widget>[];
     for (var i = 0; i < children.length; i++) {
       items.add(children[i]);
@@ -458,15 +439,6 @@ class _ProfileGroup extends StatelessWidget {
           color: TronTheme.cardColor(context),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: TronTheme.borderColor(context)),
-          boxShadow: isDark
-              ? null
-              : const [
-                  BoxShadow(
-                    color: Color(0x08000000),
-                    blurRadius: 10,
-                    offset: Offset(0, 2),
-                  ),
-                ],
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(children: items),
@@ -525,7 +497,7 @@ class _ProfileRow extends StatelessWidget {
                     Text(
                       title,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: TronFontSize.body,
                         fontWeight: FontWeight.w500,
                         color: titleColor ?? TronTheme.titleColor(context),
                       ),
@@ -535,7 +507,7 @@ class _ProfileRow extends StatelessWidget {
                       Text(
                         subtitle!,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: TronFontSize.caption,
                           color: TronTheme.infoColor(context),
                         ),
                       ),

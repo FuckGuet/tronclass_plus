@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tronclass/full/theme/tron_theme.dart';
+import 'package:tronclass/full/widgets/tron_html_text.dart';
 import 'package:tronclass/update/app_update_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -395,9 +396,11 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
             children: [
               Text(
                 '${current.isEmpty ? '' : 'v$current → '}v${info.latestVersion}',
-                style: theme.textTheme.titleMedium?.copyWith(
+                style: const TextStyle(
+                  fontSize: TronFontSize.heading,
                   color: TronColors.primary,
                   fontWeight: FontWeight.w600,
+                  fontFeatures: TronFormat.tabular,
                 ),
               ),
               const SizedBox(height: 8),
@@ -426,7 +429,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                     child: Text(
                       info.releaseNotes.isEmpty ? '暂无更新日志' : info.releaseNotes,
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: TronFontSize.body,
                         height: 1.5,
                         color: TronTheme.subtitleColor(context),
                       ),
@@ -442,9 +445,15 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
               ] else if (downloading) ...[
                 LinearProgressIndicator(value: progress),
                 const SizedBox(height: 8),
-                Text(progress == null
-                    ? '已下载 ${_size(_received)}'
-                    : '${(progress * 100).floor()}% · ${_size(_received)} / ${_size(_total)}'),
+                Text(
+                  progress == null
+                      ? '已下载 ${_size(_received)}'
+                      : '${(progress * 100).floor()}% · ${_size(_received)} / ${_size(_total)}',
+                  style: const TextStyle(
+                    fontSize: TronFontSize.caption,
+                    fontFeatures: TronFormat.tabular,
+                  ),
+                ),
                 if (_activeMirror != null) ...[
                   const SizedBox(height: 4),
                   Text(

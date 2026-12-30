@@ -495,7 +495,7 @@ class _CourseListCard extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 14.5,
+                            fontSize: TronFontSize.body,
                             fontWeight: FontWeight.w600,
                             height: 1.3,
                             color: TronTheme.titleColor(context),
@@ -546,7 +546,7 @@ class _CourseListCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: TronFontSize.caption,
                         color: TronTheme.infoColor(context),
                       ),
                     ),

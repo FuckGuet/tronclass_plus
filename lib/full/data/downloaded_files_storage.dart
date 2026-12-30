@@ -560,7 +560,7 @@ class DownloadedFilesStorage {
                         Text(
                           '已保存到「我的下载」',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: TronFontSize.caption,
                             color: TronColors.success,
                             fontWeight: FontWeight.w600,
                           ),
@@ -571,7 +571,7 @@ class DownloadedFilesStorage {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 14.5,
+                            fontSize: TronFontSize.body,
                             fontWeight: FontWeight.w600,
                             color: TronTheme.titleColor(ctx),
                           ),
@@ -583,7 +583,7 @@ class DownloadedFilesStorage {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: TronFontSize.caption,
                               color: TronTheme.infoColor(ctx),
                             ),
                           ),
@@ -623,33 +623,40 @@ class DownloadedFilesStorage {
                 icon: const Icon(Icons.share_rounded, size: 18),
                 label: const Text('转发给好友（QQ / 微信等）'),
               ),
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  Navigator.pop(ctx);
-                  try {
-                    final saved = await exportToDevice(record);
-                    if (saved != null) {
-                      toastSuccess0('已另存为：$saved');
-                    }
-                  } catch (e) {
-                    toastFailure0('另存失败：$e');
-                  }
-                },
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 11),
-                ),
-                icon: const Icon(Icons.save_alt_rounded, size: 18),
-                label: const Text('另存到设备目录'),
-              ),
-              const SizedBox(height: 6),
-              TextButton.icon(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  Get.toNamed(AppRoute.downloadsPage);
-                },
-                icon: const Icon(Icons.download_for_offline_outlined, size: 18),
-                label: const Text('打开我的下载'),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () async {
+                        Navigator.pop(ctx);
+                        try {
+                          final saved = await exportToDevice(record);
+                          if (saved != null) {
+                            toastSuccess0('已另存为：$saved');
+                          }
+                        } catch (e) {
+                          toastFailure0('另存失败：$e');
+                        }
+                      },
+                      icon: const Icon(Icons.save_alt_rounded, size: 18),
+                      label: const Text('另存到设备'),
+                    ),
+                  ),
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        Get.toNamed(AppRoute.downloadsPage);
+                      },
+                      icon: const Icon(
+                        Icons.download_for_offline_outlined,
+                        size: 18,
+                      ),
+                      label: const Text('打开我的下载'),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

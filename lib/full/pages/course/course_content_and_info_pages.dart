@@ -372,17 +372,10 @@ class _MiniFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChoiceChip(
-      label: Text(label),
+    return TronFilterChip(
+      label: label,
       selected: selected,
-      visualDensity: VisualDensity.compact,
-      selectedColor: TronColors.primary.withValues(alpha: 0.16),
-      labelStyle: TextStyle(
-        fontSize: 11.5,
-        color: selected ? TronColors.primary : TronTheme.subtitleColor(context),
-        fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
-      ),
-      onSelected: (_) => onTap(),
+      onTap: onTap,
     );
   }
 }

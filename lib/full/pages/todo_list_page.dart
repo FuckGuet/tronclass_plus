@@ -99,20 +99,12 @@ class _TodoListPageState extends State<TodoListPage> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: tabs.map((t) {
-                    final selected = _filter == t.$1;
                     return Padding(
                       padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(t.$2),
-                        selected: selected,
-                        selectedColor: TronColors.primary.withValues(alpha: 0.16),
-                        labelStyle: TextStyle(
-                          fontSize: 12,
-                          color: selected
-                              ? TronColors.primary
-                              : TronTheme.subtitleColor(context),
-                        ),
-                        onSelected: (_) => setState(() => _filter = t.$1),
+                      child: TronFilterChip(
+                        label: t.$2,
+                        selected: _filter == t.$1,
+                        onTap: () => setState(() => _filter = t.$1),
                       ),
                     );
                   }).toList(),

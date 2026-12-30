@@ -5,6 +5,7 @@ import 'package:tronclass/auth/account_manager_controller.dart';
 import 'package:tronclass/auth/saved_account_storage.dart';
 import 'package:tronclass/data/backup/backup_actions.dart';
 import 'package:tronclass/full/theme/tron_theme.dart';
+import 'package:tronclass/full/widgets/tron_html_text.dart';
 import 'package:tronclass/routes.dart';
 
 class AccountManagerPage extends StatelessWidget {
@@ -101,7 +102,11 @@ class AccountManagerPage extends StatelessWidget {
                                 account.label,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleMedium,
+                                style: TextStyle(
+                                  fontSize: TronFontSize.heading,
+                                  fontWeight: FontWeight.w600,
+                                  color: TronTheme.titleColor(context),
+                                ),
                               ),
                             ),
                             if (isCurrent) _CurrentBadge(),
@@ -127,8 +132,9 @@ class AccountManagerPage extends StatelessWidget {
                         const SizedBox(height: 4),
                         _InfoLine(
                           icon: Icons.schedule_outlined,
-                          text: '最近更新 '
-                              '${account.updatedAt.toLocal().toString().split('.').first}',
+                          text:
+                              '最近更新 ${TronFormat.dateTime(account.updatedAt.toLocal())}',
+                          tabular: true,
                         ),
                         const Divider(height: 20),
                         Row(
@@ -175,11 +181,7 @@ class AccountManagerPage extends StatelessWidget {
                               ),
                             if (hasSession && !isCurrent)
                               const SizedBox(width: 4),
-                            FilledButton.icon(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: TronColors.primary,
-                                foregroundColor: Colors.white,
-                              ),
+                            FilledButton.tonalIcon(
                               onPressed: isProcessing
                                   ? null
                                   : () => hasSession && !isCurrent
@@ -283,6 +285,7 @@ class _InfoLine extends StatelessWidget {
     required this.icon,
     required this.text,
     this.highlight = false,
+    this.tabular = false,
   });
 
   final IconData icon;
@@ -290,6 +293,7 @@ class _InfoLine extends StatelessWidget {
 
   /// 需要用户注意的信息（比如登录态没了）用强调色。
   final bool highlight;
+  final bool tabular;
 
   @override
   Widget build(BuildContext context) {
@@ -303,9 +307,11 @@ class _InfoLine extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: color),
+            style: TextStyle(
+              fontSize: TronFontSize.body,
+              color: color,
+              fontFeatures: tabular ? TronFormat.tabular : null,
+            ),
           ),
         ),
       ],

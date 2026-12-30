@@ -80,7 +80,7 @@ class FullHomeTab extends StatelessWidget {
                         loggedIn ? '暂无最近访问课程，去「课程」页看看吧' : '登录后展示最近访问的课程',
                         style: TextStyle(
                           color: TronTheme.infoColor(context),
-                          fontSize: 13,
+                          fontSize: TronFontSize.body,
                         ),
                       ),
                     ),
@@ -123,10 +123,10 @@ class FullHomeTab extends StatelessWidget {
                         padding: const EdgeInsets.symmetric(vertical: 20),
                         child: Center(
                           child: Text(
-                            loggedIn ? '太棒了，当前没有待办事项' : '登录后同步课程待办与提醒',
+                            loggedIn ? '当前没有待办' : '登录后同步课程待办与提醒',
                             style: TextStyle(
                               color: TronTheme.infoColor(context),
-                              fontSize: 13,
+                              fontSize: TronFontSize.body,
                             ),
                           ),
                         ),
@@ -168,7 +168,7 @@ class FullHomeTab extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: TronFontSize.title,
                     fontWeight: FontWeight.w700,
                     color: TronTheme.titleColor(context),
                   ),
@@ -259,6 +259,7 @@ class FullHomeTab extends StatelessWidget {
               children: [
                 Expanded(
                   child: TronGradientActionTile(
+                    isPrimary: false,
                     gradient: const LinearGradient(
                       colors: [Color(0xFF00BBBD), Color(0xFF0EB0D4)],
                       begin: Alignment.topRight,
@@ -266,10 +267,10 @@ class FullHomeTab extends StatelessWidget {
                     ),
                     icon: SvgPicture.asset(
                       'assets/images/scan_code.svg',
-                      width: 24,
-                      height: 24,
-                      colorFilter: const ColorFilter.mode(
-                        Colors.white,
+                      width: 22,
+                      height: 22,
+                      colorFilter: ColorFilter.mode(
+                        TronTheme.titleColor(context),
                         BlendMode.srcIn,
                       ),
                     ),
@@ -280,6 +281,7 @@ class FullHomeTab extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: TronGradientActionTile(
+                    isPrimary: true,
                     gradient: const LinearGradient(
                       colors: [Color(0xFF59BE30), Color(0xFF44BE30)],
                       begin: Alignment.centerRight,
@@ -287,8 +289,8 @@ class FullHomeTab extends StatelessWidget {
                     ),
                     icon: SvgPicture.asset(
                       'assets/images/sign.svg',
-                      width: 24,
-                      height: 24,
+                      width: 22,
+                      height: 22,
                       colorFilter: const ColorFilter.mode(
                         Colors.white,
                         BlendMode.srcIn,
@@ -332,7 +334,7 @@ class FullHomeTab extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 12.5,
+                            fontSize: TronFontSize.caption,
                             fontWeight: FontWeight.w600,
                             color: TronColors.success,
                           ),
@@ -375,7 +377,7 @@ class FullHomeTab extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: TronFontSize.body,
                           color: TronTheme.subtitleColor(context),
                         ),
                       ),
@@ -538,7 +540,10 @@ class FullHomeTab extends StatelessWidget {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   onPressed: controller.openAccountManager,
-                  child: const Text('管理账号', style: TextStyle(fontSize: 11.5)),
+                  child: const Text(
+                    '管理账号',
+                    style: TextStyle(fontSize: TronFontSize.caption),
+                  ),
                 ),
             ],
           ),
@@ -557,7 +562,6 @@ class _LastVisitedCourseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return SizedBox(
       width: 168,
       child: Container(
@@ -565,15 +569,6 @@ class _LastVisitedCourseCard extends StatelessWidget {
           color: TronTheme.cardColor(context),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: TronTheme.borderColor(context)),
-          boxShadow: isDark
-              ? null
-              : const [
-                  BoxShadow(
-                    color: Color(0x0D000000),
-                    blurRadius: 12,
-                    offset: Offset(0, 3),
-                  ),
-                ],
         ),
         clipBehavior: Clip.antiAlias,
         child: Material(
@@ -629,7 +624,7 @@ class _LastVisitedCourseCard extends StatelessWidget {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: TronFontSize.body,
                             fontWeight: FontWeight.w600,
                             height: 1.25,
                             color: TronTheme.titleColor(context),
@@ -642,7 +637,7 @@ class _LastVisitedCourseCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: TronFontSize.caption,
                               color: TronTheme.infoColor(context),
                             ),
                           ),
@@ -655,7 +650,7 @@ class _LastVisitedCourseCard extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: TronFontSize.caption,
                               color: TronTheme.subtitleColor(context),
                             ),
                           ),
