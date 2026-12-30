@@ -116,25 +116,26 @@ class _HomeworkDetailPageState extends State<HomeworkDetailPage> {
   }
 
   Future<void> _downloadAttachment(TronUploadItem u) async {
-    try {
-      final url = u.downloadUrl.isNotEmpty
-          ? u.downloadUrl
-          : await widget.api.getUploadDownloadUrl(u.id);
-      if (url == null) {
-        toastFailure0('暂时无法获取下载地址');
-        return;
-      }
-      final bytes = await widget.api.downloadBytes(url);
-      final record = await DownloadedFilesStorage.saveBytes(
-        fileName: u.name,
-        bytes: bytes,
-        sourceLabel: '作业附件',
-      );
-      if (mounted) {
-        await DownloadedFilesStorage.showDownloadCompleteSheet(context, record);
-      }
-    } catch (e) {
-      toastFailure0('下载失败：$e');
+    final record = await DownloadedFilesStorage.downloadWithFeedback(
+      context,
+      task: () async {
+        final url = u.downloadUrl.isNotEmpty
+            ? u.downloadUrl
+            : await widget.api.getUploadDownloadUrl(u.id);
+        if (url == null) {
+          toastFailure0('暂时无法获取下载地址');
+          return null;
+        }
+        final bytes = await widget.api.downloadBytes(url);
+        return DownloadedFilesStorage.saveBytes(
+          fileName: u.name,
+          bytes: bytes,
+          sourceLabel: '作业附件',
+        );
+      },
+    );
+    if (record != null && mounted) {
+      await DownloadedFilesStorage.showDownloadCompleteSheet(context, record);
     }
   }
 

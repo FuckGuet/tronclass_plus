@@ -9,6 +9,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import android.app.Activity
 import android.app.DownloadManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -202,6 +203,56 @@ class MainActivity : FlutterActivity() {
                     }
                     startActivity(intent)
                     result.success(true)
+                }
+                "openLocalFile" -> {
+                    val rawPath = call.argument<String>("path")?.trim()
+                    if (rawPath.isNullOrEmpty()) {
+                        result.error("invalidPath", "文件路径为空", null)
+                        return
+                    }
+                    val src = File(rawPath).canonicalFile
+                    val dataDirPrefix = File(applicationInfo.dataDir).canonicalPath + File.separator
+                    if (!src.isFile || !src.path.startsWith(dataDirPrefix)) {
+                        result.error("invalidPath", "文件路径无效或不在应用沙盒内", null)
+                        return
+                    }
+                    val previewDir = File(cacheDir, "open_preview").apply { mkdirs() }
+                    val previewFile = File(previewDir, src.name)
+                    if (!previewFile.exists() ||
+                        previewFile.length() != src.length() ||
+                        previewFile.lastModified() != src.lastModified()
+                    ) {
+                        src.copyTo(previewFile, overwrite = true)
+                        previewFile.setLastModified(src.lastModified())
+                    }
+                    val uri = FileProvider.getUriForFile(
+                        this, "${applicationContext.packageName}.update.fileprovider", previewFile
+                    )
+                    val mime = call.argument<String>("mimeType")?.trim()
+                        ?.takeIf { it.isNotEmpty() } ?: "*/*"
+                    try {
+                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(uri, mime)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (_: ActivityNotFoundException) {
+                        if (mime != "*/*") {
+                            try {
+                                val fallbackIntent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "*/*")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(fallbackIntent)
+                                result.success(true)
+                            } catch (_: ActivityNotFoundException) {
+                                result.error("noApp", "未找到可打开此文件的应用，可点击转发给 QQ 或 WPS", null)
+                            }
+                        } else {
+                            result.error("noApp", "未找到可打开此文件的应用，可点击转发给 QQ 或 WPS", null)
+                        }
+                    }
                 }
                 else -> result.notImplemented()
             }

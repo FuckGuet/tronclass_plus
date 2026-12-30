@@ -289,7 +289,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                       _selectedIds.add(r.id);
                                     }
                                   })
-                                : null,
+                                : () => DownloadedFilesStorage.openRecord(r),
                             child: Row(
                               children: [
                                 if (_multiSelect) ...[
@@ -360,13 +360,27 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                   PopupMenuButton<String>(
                                     tooltip: '更多操作',
                                     onSelected: (value) {
-                                      if (value == 'export') {
+                                      if (value == 'open') {
+                                        DownloadedFilesStorage.openRecord(r);
+                                      } else if (value == 'export') {
                                         _exportOne(r);
                                       } else if (value == 'delete') {
                                         _deleteOne(r);
                                       }
                                     },
                                     itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'open',
+                                        child: ListTile(
+                                          dense: true,
+                                          contentPadding: EdgeInsets.zero,
+                                          leading: Icon(
+                                            Icons.open_in_new_rounded,
+                                            size: 20,
+                                          ),
+                                          title: Text('用其他应用打开'),
+                                        ),
+                                      ),
                                       PopupMenuItem(
                                         value: 'export',
                                         child: ListTile(

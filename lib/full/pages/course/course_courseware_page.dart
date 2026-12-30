@@ -84,28 +84,30 @@ class _CoursewarePageState extends State<CoursewarePage> {
   }
 
   Future<void> _download(TronActivity activity, TronUploadItem u) async {
-    try {
-      final url = u.downloadUrl.isNotEmpty
-          ? u.downloadUrl
-          : await widget.api.getUploadDownloadUrl(u.id);
-      if (url == null) {
-        toastFailure0('暂时无法获取下载地址');
-        return;
-      }
-      final bytes = await widget.api.downloadBytes(url);
-      final record = await DownloadedFilesStorage.saveBytes(
-        fileName: u.name,
-        bytes: bytes,
-        courseTitle: widget.course.name,
-        sourceLabel: '课件',
-      );
-      await widget.api.markActivityRead(activity.id, uploadId: u.id);
-      if (mounted) {
-        await DownloadedFilesStorage.showDownloadCompleteSheet(context, record);
-      }
+    final record = await DownloadedFilesStorage.downloadWithFeedback(
+      context,
+      task: () async {
+        final url = u.downloadUrl.isNotEmpty
+            ? u.downloadUrl
+            : await widget.api.getUploadDownloadUrl(u.id);
+        if (url == null) {
+          toastFailure0('暂时无法获取下载地址');
+          return null;
+        }
+        final bytes = await widget.api.downloadBytes(url);
+        final saved = await DownloadedFilesStorage.saveBytes(
+          fileName: u.name,
+          bytes: bytes,
+          courseTitle: widget.course.name,
+          sourceLabel: '课件',
+        );
+        await widget.api.markActivityRead(activity.id, uploadId: u.id);
+        return saved;
+      },
+    );
+    if (record != null && mounted) {
+      await DownloadedFilesStorage.showDownloadCompleteSheet(context, record);
       await _load();
-    } catch (e) {
-      toastFailure0('下载失败：$e');
     }
   }
 
