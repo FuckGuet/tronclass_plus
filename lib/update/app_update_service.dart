@@ -26,11 +26,13 @@ class ReleaseAsset {
     required this.name,
     required this.downloadUrl,
     required this.size,
+    this.sha256 = '',
   });
 
   final String name;
   final String downloadUrl;
   final int size;
+  final String sha256;
 }
 
 class AppUpdateInfo {
@@ -40,6 +42,7 @@ class AppUpdateInfo {
     required this.htmlUrl,
     required this.asset,
     required this.matchedAbi,
+    this.extraMirrorPrefixes = const [],
   });
 
   final String latestVersion;
@@ -47,6 +50,7 @@ class AppUpdateInfo {
   final String htmlUrl;
   final ReleaseAsset asset;
   final String matchedAbi;
+  final List<String> extraMirrorPrefixes;
 }
 
 class DownloadMirror {
@@ -101,6 +105,9 @@ class BackgroundDownloadProgress {
     required this.total,
     required this.filePath,
     this.reason = 0,
+    this.speedBytesPerSec = 0,
+    this.sourceLabel = '',
+    this.errorMessage = '',
   });
 
   factory BackgroundDownloadProgress.fromMap(Map<String, dynamic> map) {
@@ -111,6 +118,9 @@ class BackgroundDownloadProgress {
       total: readInt(map['total']),
       filePath: (map['filePath'] as String?) ?? '',
       reason: readInt(map['reason']),
+      speedBytesPerSec: readInt(map['speed']),
+      sourceLabel: (map['sourceLabel'] as String?) ?? '',
+      errorMessage: (map['errorMessage'] as String?) ?? '',
     );
   }
 
@@ -119,12 +129,19 @@ class BackgroundDownloadProgress {
   final int total;
   final String filePath;
   final int reason;
+  final int speedBytesPerSec;
+  final String sourceLabel;
+  final String errorMessage;
 
   bool get isSuccess => status == 'successful';
   bool get isFailed => status == 'failed' || status == 'missing';
   bool get isFinished => isSuccess || isFailed;
   bool get isRunning =>
-      status == 'pending' || status == 'running' || status == 'paused';
+      status == 'probing' ||
+      status == 'pending' ||
+      status == 'running' ||
+      status == 'paused' ||
+      status == 'verifying';
 }
 
 abstract final class AppUpdateService {
@@ -145,14 +162,31 @@ abstract final class AppUpdateService {
     prefix: '',
   );
   static const List<DownloadMirror> mirrors = [
-    DownloadMirror(id: 'ghfast', label: 'ghfast.top', prefix: 'https://ghfast.top/'),
-    DownloadMirror(id: 'gh-proxy', label: 'gh-proxy.com', prefix: 'https://gh-proxy.com/'),
     DownloadMirror(
-      id: 'hk-gh-proxy',
-      label: 'hk.gh-proxy.com',
-      prefix: 'https://hk.gh-proxy.com/',
+      id: 'gh-proxy-org',
+      label: 'gh-proxy.org',
+      prefix: 'https://gh-proxy.org/',
     ),
-    DownloadMirror(id: 'ghproxy-net', label: 'ghproxy.net', prefix: 'https://ghproxy.net/'),
+    DownloadMirror(
+      id: 'edgeone-gh-proxy',
+      label: 'EdgeOne 加速',
+      prefix: 'https://edgeone.gh-proxy.com/',
+    ),
+    DownloadMirror(
+      id: 'wget-la',
+      label: 'wget.la',
+      prefix: 'https://wget.la/',
+    ),
+    DownloadMirror(
+      id: 'gh-proxy-com',
+      label: 'gh-proxy.com',
+      prefix: 'https://gh-proxy.com/',
+    ),
+    DownloadMirror(
+      id: 'ghfast',
+      label: 'ghfast.top',
+      prefix: 'https://ghfast.top/',
+    ),
     directMirror,
   ];
   static const _timeout = Duration(seconds: 15);
@@ -200,7 +234,43 @@ abstract final class AppUpdateService {
     DownloadMirror? mirror,
   }) {
     if (mirror != null) return '${mirror.prefix}$rawUrl';
-    return useMirror ? 'https://ghfast.top/$rawUrl' : rawUrl;
+    return useMirror ? '${mirrors.first.prefix}$rawUrl' : rawUrl;
+  }
+
+  static List<(String url, String label)> buildCandidateDownloads(
+    AppUpdateInfo info, {
+    required bool useMirror,
+  }) {
+    final rawUrl = info.asset.downloadUrl;
+    if (!useMirror) {
+      return [(rawUrl, directMirror.label)];
+    }
+    final seen = <String>{};
+    final result = <(String url, String label)>[];
+
+    void addPrefix(String prefix, String label) {
+      final trimmed = prefix.trim();
+      if (trimmed.isEmpty) return;
+      final normalized = trimmed.endsWith('/') ? trimmed : '$trimmed/';
+      if (!normalized.startsWith('https://')) return;
+      final fullUrl = '$normalized$rawUrl';
+      if (seen.add(fullUrl)) {
+        result.add((fullUrl, label));
+      }
+    }
+
+    for (final prefix in info.extraMirrorPrefixes) {
+      final host = Uri.tryParse(prefix.trim())?.host ?? '加速节点';
+      addPrefix(prefix, host.isNotEmpty ? host : '加速节点');
+    }
+    for (final mirror in mirrors) {
+      if (mirror.isDirect) continue;
+      addPrefix(mirror.prefix, mirror.label);
+    }
+    if (seen.add(rawUrl)) {
+      result.add((rawUrl, directMirror.label));
+    }
+    return result;
   }
 
   static AppUpdateInfo? parseLatestManifest(
@@ -232,7 +302,13 @@ abstract final class AppUpdateService {
             name: item['name'] as String,
             downloadUrl: item['downloadUrl'] as String,
             size: item['size'] is num ? (item['size'] as num).toInt() : 0,
+            sha256: (item['sha256'] as String?)?.trim() ?? '',
           ),
+    ];
+    final extraMirrors = <String>[
+      if (data['mirrorPrefixes'] is List)
+        for (final item in data['mirrorPrefixes'] as List)
+          if (item is String && item.trim().startsWith('https://')) item.trim(),
     ];
     final match = pickBestApkAsset(assets, current.supportedAbis);
     if (match == null) throw const FormatException('该版本未提供安装包');
@@ -242,6 +318,7 @@ abstract final class AppUpdateService {
       htmlUrl: data['htmlUrl'] as String? ?? releasesUrl,
       asset: match.$1,
       matchedAbi: match.$2,
+      extraMirrorPrefixes: extraMirrors,
     );
   }
 
@@ -460,15 +537,31 @@ abstract final class AppUpdateService {
         !asset.downloadUrl.startsWith('https://github.com/')) {
       throw const FormatException('安装包名称或地址无效');
     }
+    final candidates = buildCandidateDownloads(info, useMirror: useMirror);
+    final ordered = <(String url, String label)>[];
+    final seenUrls = <String>{};
+    if (mirror != null) {
+      final preferredUrl = buildDownloadUrl(asset.downloadUrl, mirror: mirror);
+      if (seenUrls.add(preferredUrl)) {
+        ordered.add((preferredUrl, mirror.label));
+      }
+    }
+    for (final entry in candidates) {
+      if (seenUrls.add(entry.$1)) {
+        ordered.add(entry);
+      }
+    }
+
     final data = await _channel.invokeMapMethod<String, dynamic>(
       'startBackgroundDownload',
       {
-        'url': buildDownloadUrl(
-          asset.downloadUrl,
-          useMirror: useMirror,
-          mirror: mirror,
-        ),
+        'url': ordered.first.$1,
+        'urls': ordered.map((e) => e.$1).toList(),
+        'labels': ordered.map((e) => e.$2).toList(),
         'fileName': asset.name,
+        'version': info.latestVersion,
+        'expectedSize': asset.size,
+        'expectedSha256': asset.sha256,
         'title': 'TronClass Plus v${info.latestVersion}',
       },
     );

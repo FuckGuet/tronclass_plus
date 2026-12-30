@@ -52,7 +52,7 @@ void main() {
     expect(AppUpdateService.buildDownloadUrl(url), url);
     expect(
       AppUpdateService.buildDownloadUrl(url, useMirror: true),
-      'https://ghfast.top/$url',
+      'https://gh-proxy.org/$url',
     );
   });
 
@@ -72,6 +72,30 @@ void main() {
       expect(p.isFinished, isFalse);
       expect(p.isSuccess, isFalse);
       expect(p.isFailed, isFalse);
+    });
+
+    test('解析 probing / verifying 状态与网速/线路信息', () {
+      final probing = BackgroundDownloadProgress.fromMap({
+        'status': 'probing',
+        'received': 0,
+        'total': 4096,
+        'sourceLabel': '正在测速优选最快线路…',
+      });
+      expect(probing.isRunning, isTrue);
+      expect(probing.isFinished, isFalse);
+      expect(probing.sourceLabel, '正在测速优选最快线路…');
+
+      final verifying = BackgroundDownloadProgress.fromMap({
+        'status': 'verifying',
+        'received': 4096,
+        'total': 4096,
+        'speed': 3984588,
+        'sourceLabel': 'EdgeOne 加速',
+      });
+      expect(verifying.isRunning, isTrue);
+      expect(verifying.isFinished, isFalse);
+      expect(verifying.speedBytesPerSec, 3984588);
+      expect(verifying.sourceLabel, 'EdgeOne 加速');
     });
 
     test('解析 successful 状态与文件路径', () {
@@ -133,29 +157,60 @@ void main() {
       'versionCode': 20,
       'htmlUrl': 'https://github.com/FuckGuet/tronclass_plus/releases/tag/2.0.9',
       'notes': '- 新增多节点加速',
+      'mirrorPrefixes': [
+        'https://gh-proxy.org/',
+        'https://edgeone.gh-proxy.com/',
+        'http://insecure.example.com/',
+      ],
       'assets': [
         {
           'name': 'tronclass-android-v2.0.9-armeabi-v7a.apk',
           'size': 2000,
+          'sha256': 'aaa',
           'downloadUrl':
               'https://github.com/FuckGuet/tronclass_plus/releases/download/2.0.9/tronclass-android-v2.0.9-armeabi-v7a.apk',
         },
         {
           'name': 'tronclass-android-v2.0.9-arm64-v8a.apk',
           'size': 3000,
+          'sha256': '0123456789abcdef',
           'downloadUrl':
               'https://github.com/FuckGuet/tronclass_plus/releases/download/2.0.9/tronclass-android-v2.0.9-arm64-v8a.apk',
         },
       ],
     };
 
-    test('parseLatestManifest 正常解析新版本并匹配 ABI', () {
+    test('parseLatestManifest 正常解析新版本、sha256、mirrorPrefixes 并匹配 ABI', () {
       final info = AppUpdateService.parseLatestManifest(manifest, current);
       expect(info, isNotNull);
       expect(info!.latestVersion, '2.0.9');
       expect(info.matchedAbi, 'arm64-v8a');
       expect(info.asset.size, 3000);
+      expect(info.asset.sha256, '0123456789abcdef');
+      expect(info.extraMirrorPrefixes, [
+        'https://gh-proxy.org/',
+        'https://edgeone.gh-proxy.com/',
+      ]);
       expect(info.releaseNotes, '- 新增多节点加速');
+    });
+
+    test('buildCandidateDownloads 合并去重并支持直连模式', () {
+      final info = AppUpdateService.parseLatestManifest(manifest, current)!;
+      final candidates = AppUpdateService.buildCandidateDownloads(
+        info,
+        useMirror: true,
+      );
+      expect(candidates.first.$1, 'https://gh-proxy.org/${info.asset.downloadUrl}');
+      expect(candidates.last.$1, info.asset.downloadUrl);
+      expect(candidates.last.$2, AppUpdateService.directMirror.label);
+      expect(candidates.map((e) => e.$1).toSet().length, candidates.length);
+
+      final directOnly = AppUpdateService.buildCandidateDownloads(
+        info,
+        useMirror: false,
+      );
+      expect(directOnly.length, 1);
+      expect(directOnly.first.$1, info.asset.downloadUrl);
     });
 
     test('parseLatestManifest 旧版本或同版本返回 null', () {
