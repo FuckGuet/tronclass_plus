@@ -27,6 +27,7 @@ class HomeworkDetailPage extends StatefulWidget {
 class _HomeworkDetailPageState extends State<HomeworkDetailPage> {
   late TronActivity _activity;
   List<TronSubmission> _submissions = const [];
+  List<TronHomeworkInterScore> _interScores = const [];
   bool _loading = false;
   bool _submitting = false;
   final _commentCtrl = TextEditingController();
@@ -57,11 +58,25 @@ class _HomeworkDetailPageState extends State<HomeworkDetailPage> {
         uid = p.id;
       }
       if (uid > 0) {
-        final subs = await widget.api.getHomeworkSubmissions(
-          widget.activity.id,
-          uid,
-        );
-        if (mounted) setState(() => _submissions = subs);
+        final results = await Future.wait<dynamic>([
+          widget.api
+              .getHomeworkSubmissions(widget.activity.id, uid)
+              .catchError((_) => <TronSubmission>[]),
+          widget.api
+              .getHomeworkInterScores(widget.activity.id)
+              .catchError((_) => <TronHomeworkInterScore>[]),
+        ]);
+        if (mounted) {
+          setState(() {
+            _submissions = results[0] as List<TronSubmission>;
+            _interScores = results[1] as List<TronHomeworkInterScore>;
+          });
+        }
+      } else {
+        final scores = await widget.api
+            .getHomeworkInterScores(widget.activity.id)
+            .catchError((_) => <TronHomeworkInterScore>[]);
+        if (mounted) setState(() => _interScores = scores);
       }
     } catch (_) {
     } finally {
@@ -137,6 +152,153 @@ class _HomeworkDetailPageState extends State<HomeworkDetailPage> {
     if (record != null && mounted) {
       await DownloadedFilesStorage.showDownloadCompleteSheet(context, record);
     }
+  }
+
+  Future<void> _openInterScoreDialog(TronHomeworkInterScore item) async {
+    final submitted = await showDialog<bool>(
+      context: context,
+      builder: (_) => _InterScoreDialog(api: widget.api, item: item),
+    );
+    if (submitted == true && mounted) {
+      await _load();
+    }
+  }
+
+  Widget _buildInterScoresSection(BuildContext context) {
+    final scoredCount = _interScores.where((e) => e.isScored).length;
+    return TronCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TronSectionHeader(
+            title: '作业互评（已评 $scoredCount / 共 ${_interScores.length} 份）',
+          ),
+          const SizedBox(height: 10),
+          ..._interScores.map((item) {
+            final scored = item.isScored;
+            final scoreText = item.score != null
+                ? '${item.score!.toStringAsFixed(item.score! % 1 == 0 ? 0 : 1)} 分'
+                : '已评分';
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: TronTheme.cardColor(context),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: TronTheme.borderColor(context)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item.targetName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: TronFontSize.body,
+                              fontWeight: FontWeight.w600,
+                              color: TronTheme.titleColor(context),
+                            ),
+                          ),
+                        ),
+                        TronTag(
+                          label: scored ? scoreText : '待评分',
+                          color: scored ? TronColors.success : TronColors.warning,
+                        ),
+                      ],
+                    ),
+                    if (item.deadline != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '互评截止：${TronFormat.dateTime(item.deadline)}',
+                        style: TextStyle(
+                          fontSize: TronFontSize.caption,
+                          color: TronTheme.infoColor(context),
+                          fontFeatures: TronFormat.tabular,
+                        ),
+                      ),
+                    ],
+                    if (item.content.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      TronHtmlText(html: item.content, fontSize: TronFontSize.body),
+                    ],
+                    if (item.uploads.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      ...item.uploads.map(
+                        (u) => InkWell(
+                          onTap: () => _downloadAttachment(u),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.attach_file,
+                                  size: 16,
+                                  color: TronColors.primary,
+                                ),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    u.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: TronFontSize.caption,
+                                      color: TronColors.primary,
+                                    ),
+                                  ),
+                                ),
+                                const Icon(
+                                  Icons.download_outlined,
+                                  size: 16,
+                                  color: TronColors.primary,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (item.comment.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        '我的评语：${item.comment}',
+                        style: TextStyle(
+                          fontSize: TronFontSize.caption,
+                          color: TronTheme.subtitleColor(context),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: scored
+                          ? FilledButton.tonal(
+                              onPressed: () => _openInterScoreDialog(item),
+                              child: const Text('修改评分'),
+                            )
+                          : FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: TronColors.primary,
+                                foregroundColor: Colors.white,
+                              ),
+                              onPressed: () => _openInterScoreDialog(item),
+                              child: const Text('去评分'),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
   }
 
   @override
@@ -329,6 +491,10 @@ class _HomeworkDetailPageState extends State<HomeworkDetailPage> {
                 ],
               ),
             ),
+            if (_interScores.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              _buildInterScoresSection(context),
+            ],
             if (_submissions.isNotEmpty) ...[
               const SizedBox(height: 14),
               TronCard(
@@ -436,6 +602,139 @@ class _HomeworkDetailPageState extends State<HomeworkDetailPage> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _InterScoreDialog extends StatefulWidget {
+  const _InterScoreDialog({required this.api, required this.item});
+
+  final TronFullApiService api;
+  final TronHomeworkInterScore item;
+
+  @override
+  State<_InterScoreDialog> createState() => _InterScoreDialogState();
+}
+
+class _InterScoreDialogState extends State<_InterScoreDialog> {
+  late final TextEditingController _scoreCtrl;
+  late final TextEditingController _commentCtrl;
+  String _errorText = '';
+  bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final initialScore = widget.item.score;
+    _scoreCtrl = TextEditingController(
+      text: initialScore == null
+          ? ''
+          : initialScore.toStringAsFixed(initialScore % 1 == 0 ? 0 : 1),
+    );
+    _commentCtrl = TextEditingController(text: widget.item.comment);
+  }
+
+  @override
+  void dispose() {
+    _scoreCtrl.dispose();
+    _commentCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final rawScore = _scoreCtrl.text.trim();
+    final score = double.tryParse(rawScore);
+    if (score == null || score < 0 || score > 100) {
+      setState(() => _errorText = '请输入 0 ~ 100 之间的有效分数');
+      return;
+    }
+    setState(() {
+      _errorText = '';
+      _submitting = true;
+    });
+    try {
+      final ok = await widget.api.submitHomeworkInterScore(
+        interScoreId: widget.item.id,
+        score: score,
+        comment: _commentCtrl.text.trim(),
+      );
+      if (!mounted) return;
+      if (ok) {
+        toastSuccess0('评分已提交');
+        Navigator.of(context).pop(true);
+      } else {
+        setState(() => _errorText = '提交失败，请稍后重试');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _errorText = '提交失败：$e');
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(
+        '互评 · ${widget.item.targetName}',
+        style: const TextStyle(fontSize: TronFontSize.heading),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: _scoreCtrl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: const TextStyle(
+                fontSize: TronFontSize.body,
+                fontFeatures: TronFormat.tabular,
+              ),
+              decoration: const InputDecoration(
+                labelText: '分数（0 ~ 100）',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _commentCtrl,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: '互评评语（选填）',
+                hintText: '输入具体建议或肯定',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            if (_errorText.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                _errorText,
+                style: const TextStyle(
+                  fontSize: TronFontSize.caption,
+                  color: TronColors.danger,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: TronColors.primary,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: _submitting ? null : _submit,
+          child: Text(_submitting ? '提交中…' : '提交评分'),
+        ),
+      ],
     );
   }
 }

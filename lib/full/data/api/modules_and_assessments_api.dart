@@ -291,6 +291,48 @@ mixin _TronModulesAndAssessmentsApi on _TronFullApiBase {
     return resp.statusCode == 200 || resp.statusCode == 201;
   }
 
+  Future<List<TronHomeworkInterScore>> getHomeworkInterScores(
+    int activityId,
+  ) async {
+    try {
+      final resp = await _client.get(
+        _url('/api/homework/$activityId/inter-scores'),
+        options: Options(
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+      _checkAuth(resp);
+      if (resp.statusCode == 403 || resp.statusCode == 404) return const [];
+      if (resp.statusCode != 200) return const [];
+      return _extractList(
+        resp.data,
+        const ['inter_scores', 'items', 'list'],
+      ).map(TronHomeworkInterScore.fromJson).toList();
+    } on TronClassAuthExpiredException {
+      rethrow;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<bool> submitHomeworkInterScore({
+    required int interScoreId,
+    required double score,
+    String comment = '',
+  }) async {
+    final resp = await _client.put(
+      _url('/api/inter-scores/$interScoreId'),
+      data: {'score': score, 'comment': comment},
+      options: Options(
+        validateStatus: (status) => status != null && status < 500,
+      ),
+    );
+    _checkAuth(resp);
+    return resp.statusCode != null &&
+        resp.statusCode! >= 200 &&
+        resp.statusCode! < 300;
+  }
+
   // ==================== Exams ====================
 
   Future<List<TronExam>> getExamList(
