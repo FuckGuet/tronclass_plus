@@ -28,7 +28,7 @@ class FullProfileTab extends StatefulWidget {
 
 class _FullProfileTabState extends State<FullProfileTab> {
   FullShellController get controller => widget.controller;
-  String _version = '2.0.10';
+  String _version = '2.0.11';
 
   @override
   void initState() {
