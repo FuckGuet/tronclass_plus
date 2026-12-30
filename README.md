@@ -42,7 +42,7 @@ TronClass Plus 是非官方的畅课（TronClass）全功能原生客户端 + Pl
 
 ### 统一原生畅课 2.17.0 壳层
 - **统一四栏原生壳层（首页 / 课程 / 通知 / 我的）**：还原 58dp 底部导航栏、红点角标与返回栈体验，直连全部 Plus 签到、切号与备份入口。
-- **焕新首页**：顶栏展示学校、问候语、签到历史与切号入口；双渐变「扫码 / 签到」卡片自带进行中签到角标与实时提醒条；内置学校公告轮播、`我的课表 / 全部待办 / 加入课程 / 签到记录` 快捷入口、最近访问课程与待办清单。
+- **焕新首页**：顶栏展示学校、问候语、下载管理与切号入口；克制单主按钮设计的「签到（主）/ 扫码（次）」操作区自带进行中签到角标与实时提醒条；内置学校公告栏、`我的课表 / 全部待办 / 加入课程 / 签到记录` 快捷入口、最近访问课程与待办清单。
 - **课程列表与筛选**：按学年、学期、状态筛选课程，支持搜索与扫码/输入码加入课程。
 - **1:1 服务端驱动课程导航矩阵**：课程详情页由 `GET /api/courses/:id/nav-setting` 动态驱动三分组四列圆标按钮（`课程信息` / `课件活动` / `教学成果`），按原版移动端白名单过滤不支持的扩展项。
 - **21 个原生业务子页面**：覆盖章节、公告、课程信息/大纲、班级成员、课件、作业（合并提交状态与原生附件下载）、测试（`subjects-summary` 与交卷记录）、讨论版块与发帖回复、互动统一时间线、原生投票（提交与结果柱状进度条）、原生课堂反馈、互动参与明细、点名记录、问卷、直录播、练习本、课堂报告、分组学习、加权成绩明细、学习分析、课堂表现。
@@ -51,19 +51,21 @@ TronClass Plus 是非官方的畅课（TronClass）全功能原生客户端 + Pl
 - **通知中心升级**：新增「签到」分类胶囊与学校公告入口，点击签到通知直达 Plus 签到页。
 - **内置离线引擎纯兜底化**：仅在右上角菜单提供少数复杂场景的兜底视图。
 
-### 2.0.10 最新增强特性
+### 最新版本核心增强（至 2.0.15）
+- **原生作业互评与课堂互动补齐（`2.0.15`）**：
+  - 作业详情页新增原生「作业互评（已评 X / 共 Y 份）」区块，支持查看对方作业正文、下载并用 WPS/阅读器直接预览附件、原生弹窗提交分数与评语并实时刷新进度（403/404 优雅降级隐藏）。
+  - 课堂互动详情页新增原生「立即抢答」主按钮（防连点 loading 态）与原生弹幕消息流及底部发送栏，课程详情页保底保留「互动」入口并在有进行中互动时显示语义红点。
+- **通知红点双保险同步（`2.0.14`）**：点击单条通知即刻消红点并后台异步同步服务端（放宽 `2xx` 并支持 `405` 回退 `PUT`），按「学校 + 账号」持久化本地已读 ID 集合与全部已读水位时间戳，杜绝服务端延迟导致红点反弹。
+- **极速应用内更新引擎（`2.0.13`）**：
+  - 每次冷启动多镜像并发竞速拉取 `latest.json`（含 APK `sha256` 校验值与动态下发的 `mirrorPrefixes` 节点池），失败时平滑回退 GitHub API。
+  - 内置高速节点池（`gh-proxy.org`、`edgeone.gh-proxy.com`、`wget.la`、`gh-proxy.com`、`ghfast.top` 与 GitHub 直连），下载前纯 JDK 多线程并发测速（跟随 HTTPS 重定向测首字节延迟）自动排序。
+  - Android 原生流式下载支持 HTTP `Range`（`206`）断点续传与断流自动换源、实时网速展示、APK `SHA-256` 完整性校验、同版本完整缓存秒装，并配合 `UpdateForegroundService (dataSync)` 实现后台保活与下载完成点击安装通知。
+- **高频体验与全站视觉精修（`2.0.11 ~ 2.0.12`）**：
+  - 「我的下载」支持零插件调用本机 WPS/阅读器直接打开课件（严格限制 `tronclass_downloads` 子目录白名单，并自动清理 `open_preview` 旧预览缓存）；下载入口统一接入防连点与加载提示。
+  - 在线签到页顶栏新增一键快速切号底部 Sheet（带静态并发防重入锁），切换成功后自动刷新进行中签到列表。
+  - 按 4 档字号 `TronFontSize`、等宽数字 `TronFormat.tabular`、统一 `TronFilterChip`、单主按钮与去冗余投影原则完成全站 UI 精修；清理 `pubspec.yaml` 中 5 个零引用冗余依赖。
 - **应用内下载管理与一键转发**：「我的下载」集中管理课件、作业附件、公告附件，支持搜索、按类型筛选、单文件与多选批量一键转发给 **QQ / 微信 / WPS** 及另存到设备。
-- **应用内直接更新（国内多节点加速 + 系统后台保活）**：
-  - 每次冷启动自动静默检测：多镜像并发竞速拉取 Release 的 `latest.json` 清单（6s 超时，命中即取消其余请求），告别 GitHub API 限流，并在全部失败时平滑回退到 GitHub API。
-  - 下载前自动发起 `Range: bytes=0-0` 并发测速，优选最快的国内加速节点（`ghfast.top` / `gh-proxy.com` / `hk.gh-proxy.com` / `ghproxy.net` / GitHub 直连）；失败节点自动加入黑名单，重试自动切换。
-  - Android 端接入原生 `DownloadManager` 后台托管下载：支持通知栏实时进度、收起弹窗「后台下载」与任务持久化（切后台、锁屏、App 被杀重启后均可无缝续接或直接触发安装），安装前经目录白名单与包名校验。
-- **校园高频体验增强**：课表离线缓存（弱网/断网秒开）、成绩变动顶部高亮提醒、本地签到历史记录、全界面深色模式完整适配。
-- **安全与稳定性加固**：
-  - **Android Keystore 硬件级密钥封装**：零插件通过原生通道实现 AES-256-GCM 主密钥封装，保护本地账号凭据密文。
-  - **桂电 CAS 认证加固**：ASCII IV、登录前清理 `JSESSIONID`/`route` 并保留 `CASTGC` 与信任设备指纹、401/取消验证码即时止损防风控、短信二次验证一步直登 + 网页兜底。
-  - **本地离线引擎安全防护**：同源 CORS 拦截与 10 分钟空闲自动回收。
-  - **SAF 文件大小预检**：读取流带上限校验，防止大文件 OOM。
-  - **全仓零死代码 & 零 `analyze` 警告**：移除零引用的 `lib/http/proxy/`（彻底清除 `badCertificateCallback` 遗留），清零全仓 `error / warning / info`。
+- **校园高频体验与安全加固**：课表离线缓存、成绩变动顶部高亮提醒、本地签到历史记录、完整深色模式适配；`AndroidKeyStore` AES-256-GCM 主密钥封装、桂电 CAS 认证加固、本地离线引擎同源 CORS 拦截与 10 分钟空闲回收、SAF 文件大小预检，全仓零 `analyze` issue。
 
 ---
 
@@ -80,7 +82,7 @@ TronClass Plus 是非官方的畅课（TronClass）全功能原生客户端 + Pl
 - **零插件原生通道统一实践**：在 `MainActivity.kt` 中零第三方原生插件自建三条干净的 MethodChannel：
   - `tronclass/storage_access`：基于系统 SAF 实现 `openDocument`、`openImage`、`createDocument`（带文件大小预检，无需存储权限）。
   - `tronclass/secure_keystore`：基于 `AndroidKeyStore` 实现 AES-256-GCM `wrapKey` / `unwrapKey` 硬件级主密钥封装。
-  - `tronclass/app_update`：获取版本与 ABI、安装未知应用权限引导、原生 `DownloadManager` 后台下载托管（`startBackgroundDownload` / `queryDownloadStatus` / `cancelBackgroundDownload`）以及独立 `FileProvider` 白名单 + 包名校验安装器。
+  - `tronclass/app_update`：获取版本与 ABI、安装未知应用权限引导、原生流式 `Range` 断点续传下载引擎（配合 `UpdateForegroundService` 前台保活、并发测速排序与 `SHA-256` 校验）、`openLocalFile` 本地课件预览（`tronclass_downloads` 子目录白名单 + 旧缓存自动清理）以及独立 `FileProvider` 安装器。
 - **提示别用 `Get.snackbar`**：它会往路由栈里压一层，紧跟其后的 `Get.back()` 弹掉的是提示而不是页面，导致「登录成功却一动不动」。本项目统一使用 `fluttertoast`。
 
 ---
@@ -93,8 +95,8 @@ TronClass Plus 是非官方的畅课（TronClass）全功能原生客户端 + Pl
 4. 质量校验：`flutter analyze` 与 `flutter test`。
 
 ### CI 门禁与自动发布
-- **严格 CI 门禁（`.github/workflows/ci.yaml`）**：每次推送 `main` 与 PR 均执行严格 `flutter analyze`（**0 error / 0 warning / 0 info**）与全部 **15** 套单元/组件测试。
-- **Android 自动发版（`.github/workflows/release_android.yaml`）**：推送版本 Tag 后自动构建 `arm64-v8a` / `armeabi-v7a` / `x86_64` / `universal` 四个 APK，使用固定密钥签名，并自动基于上一个 Tag 生成 `latest.json` 更新清单上传至 GitHub Release。
+- **严格 CI 门禁（`.github/workflows/ci.yaml`）**：每次推送 `main` 与 PR 均执行严格 `flutter analyze`（**0 error / 0 warning / 0 info**）与全部 **17** 套单元/组件测试。
+- **Android 自动发版（`.github/workflows/release_android.yaml`）**：推送版本 Tag 后自动构建 `arm64-v8a` / `armeabi-v7a` / `x86_64` / `universal` 四个 APK，使用固定密钥签名，并自动基于上一个 Tag 生成含 `sha256` 与 `mirrorPrefixes` 的 `latest.json` 更新清单上传至 GitHub Release。
   - Release 正式签名需在仓库 Secrets 中配置以下 3 项：`ANDROID_KEY_BASE64`、`ANDROID_KS_PASS`、`ANDROID_KEY_ALIAS`（未配置时会回退生成临时自签名密钥）。
 
 ---
@@ -161,8 +163,10 @@ Starting from **`2.0.6`**, releases are signed with a persistent release keystor
 - **Multi-Account Switcher & Encrypted Backup** – Isolated per *school + account* sessions. Export/import everything using PBKDF2-HMAC-SHA256 (120k iterations) + AES-256-CBC + HMAC-verified backups.
 - **Radar, QR & Number Rollcalls + Map Picker** – `wxscan_live` (Rust `wechat_qrcode`) scanner, radar retry assistant, MapLibre vector picker (OpenFreeMap / OSM) with reverse geocoding and WGS84 ➜ GCJ-02 conversion.
 - **Unified Native TronClass 2.17.0 Shell** – 4-tab native shell (Home, Courses, Notifications, Profile), server-driven course navigation grid (`nav-setting`), and 21 native business sub-pages including courseware (`activities-read` sync + batch testing tool), homework, exams, forums, interactions, voting, feedback, rollcall records, scores, analytics, and performance.
-- **In-App Downloads & One-Tap Share** – Centralized "My Downloads" manager for courseware, homework attachments, and bulletin files with search, category filters, and single/batch sharing to **QQ / WeChat / WPS** or saving to device.
-- **In-App Self-Updater (Multi-Mirror Racing + Background Download)** – Silent check on every cold launch by racing mirrors for `latest.json` (with GitHub API fallback). Automatically probes mirrors (`Range: bytes=0-0`) to select the fastest endpoint, tracks failed nodes for automatic failover, and delegates downloads to Android's native `DownloadManager` with persistent task resumption across app restarts and strict path + package-name verification before installation.
+- **Native Peer Review & Classroom Interactions (`2.0.15`)** – Homework detail pages now include a native peer-review section (viewing submissions, opening attachments locally via WPS/readers, submitting decimal scores & comments). Classroom interactions support native one-tap Race Answer and native Danmu message streams/sending, with the Interactions entry always preserved and badged when ongoing.
+- **Reliable Notification Unread Sync (`2.0.14`)** – Tapping any notification immediately clears its unread dot and syncs with the server (`2xx` + `405` `PUT` fallback), backed by per-account read IDs and a "mark all read" watermark timestamp to prevent badge rebound.
+- **In-App Downloads, Local Open & Quick Account Switch (`2.0.11 ~ 2.0.12`)** – Centralized "My Downloads" manager with search, filters, batch sharing to **QQ / WeChat / WPS**, zero-plugin local file preview (`tronclass_downloads` whitelist + cache cleanup), download loading/debounce guard, quick account switcher on the rollcall page (with concurrency lock), and refined UI across 4 typography tokens, tabular numerals, unified `TronFilterChip`, and single-primary-button hierarchy (plus removal of 5 unused dependencies).
+- **Fast In-App Self-Updater (`2.0.13`)** – Races mirrors for `latest.json` (with per-APK `sha256` and dynamic `mirrorPrefixes`), concurrently probes candidate nodes (`gh-proxy.org`, `edgeone.gh-proxy.com`, `wget.la`, `gh-proxy.com`, `ghfast.top`, and GitHub direct) with HTTPS redirect following, streams via pure-JDK HTTP `Range` (`206`) resume & automatic failover, displays live speed, verifies `SHA-256`, supports instant cached install, and keeps downloads alive with Android `UpdateForegroundService (dataSync)`.
 - **Campus Productivity & Dark Mode** – Offline timetable cache, score change highlights, local rollcall history, and full dark theme support.
 - **Security & Stability** – Hardware-backed **Android Keystore** (AES-256-GCM) key wrapping via native channel, local offline engine same-origin CORS guard with 10-minute idle shutdown, SAF stream size limits against OOM, removal of dead `lib/http/proxy/` (`badCertificateCallback`), and zero `flutter analyze` issues enforced in CI.
 
@@ -209,18 +213,18 @@ lib/
 │   ├── theme/                    # Light/dark TronClass color tokens & widgets
 │   └── widgets/                  # Rich HTML rendering & shared components
 ├── tronclass/               # Classic Plus features (radar, QR, number rollcall, history)
-├── update/                  # Multi-mirror latest.json racing, probing & DownloadManager updater
+├── update/                  # Fast updater: mirror racing, Range resume, SHA-256 & FGS
 │   ├── app_update_service.dart
 │   └── app_update_dialog.dart
 ├── utils/                   # Coordinate conversion & helpers
 └── webview/                 # Cookie-synced WebView portal
-test/                        # 15 unit & widget test suites
+test/                        # 17 unit & widget test suites
 ```
 
 ### CI/CD
 
-- **CI (`.github/workflows/ci.yaml`)**: Strict `flutter analyze` (0 errors / 0 warnings / 0 infos) and all 15 test suites on `main` pushes and pull requests.
-- **Release (`.github/workflows/release_android.yaml`)**: Builds signed `arm64-v8a`, `armeabi-v7a`, `x86_64`, and `universal` APKs plus `latest.json` on version tags. Configure repository secrets `ANDROID_KEY_BASE64`, `ANDROID_KS_PASS`, and `ANDROID_KEY_ALIAS` for persistent signing.
+- **CI (`.github/workflows/ci.yaml`)**: Strict `flutter analyze` (0 errors / 0 warnings / 0 infos) and all 17 test suites on `main` pushes and pull requests.
+- **Release (`.github/workflows/release_android.yaml`)**: Builds signed `arm64-v8a`, `armeabi-v7a`, `x86_64`, and `universal` APKs plus `latest.json` (including per-APK `sha256` and `mirrorPrefixes`) on version tags. Configure repository secrets `ANDROID_KEY_BASE64`, `ANDROID_KS_PASS`, and `ANDROID_KEY_ALIAS` for persistent signing.
 
 ---
 
