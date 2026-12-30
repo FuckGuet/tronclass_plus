@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:tronclass/full/theme/tron_theme.dart';
 import 'package:tronclass/update/app_update_service.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -356,6 +357,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
   Widget build(BuildContext context) {
     final info = widget.info;
     final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final current = widget.currentVersion;
     final downloading = _token != null || _bgTask != null;
     final progress = _total > 0 ? (_received / _total).clamp(0.0, 1.0).toDouble() : null;
@@ -364,7 +366,27 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
       canPop: _token == null,
       child: AlertDialog(
         scrollable: true,
-        title: const Text('发现新版本'),
+        title: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: TronColors.primary.withValues(
+                  alpha: isDark ? 0.2 : 0.12,
+                ),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.system_update_rounded,
+                size: 20,
+                color: TronColors.primary,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(child: Text('发现新版本')),
+          ],
+        ),
         content: SizedBox(
           width: 360,
           child: Column(
@@ -374,16 +396,42 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
               Text(
                 '${current.isEmpty ? '' : 'v$current → '}v${info.latestVersion}',
                 style: theme.textTheme.titleMedium?.copyWith(
-                  color: theme.colorScheme.primary,
+                  color: TronColors.primary,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              Text('${info.matchedAbi} · $size'),
-              const Divider(height: 24),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 180),
-                child: SingleChildScrollView(
-                  primary: false,
-                  child: Text(info.releaseNotes.isEmpty ? '暂无更新日志' : info.releaseNotes),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  TronTag(label: info.matchedAbi, color: TronColors.primary),
+                  TronTag(label: size, color: TronColors.sky),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.05)
+                      : TronColors.pageBgLight,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 180),
+                  child: SingleChildScrollView(
+                    primary: false,
+                    child: Text(
+                      info.releaseNotes.isEmpty ? '暂无更新日志' : info.releaseNotes,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        height: 1.5,
+                        color: TronTheme.subtitleColor(context),
+                      ),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
@@ -459,6 +507,10 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
               child: const Text('稍后再说'),
             ),
             FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: TronColors.primary,
+                foregroundColor: Colors.white,
+              ),
               onPressed: _permissionNeeded ? _install : _download,
               child: Text(_permissionNeeded ? '已授权，继续安装' : '立即更新'),
             ),

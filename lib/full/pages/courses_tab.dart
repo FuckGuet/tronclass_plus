@@ -147,50 +147,13 @@ class _FullCoursesTabState extends State<FullCoursesTab> {
                       scrollDirection: Axis.horizontal,
                       child: Row(
                         children: options.map((opt) {
-                          final selected = status == opt.$1;
-                          final isDark =
-                              Theme.of(context).brightness == Brightness.dark;
                           return Padding(
                             padding: const EdgeInsets.only(right: 8),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(16),
+                            child: TronFilterChip(
+                              label: opt.$2,
+                              selected: status == opt.$1,
                               onTap: () =>
                                   controller.courseStatusFilter.value = opt.$1,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: selected
-                                      ? TronColors.primary.withValues(
-                                          alpha: 0.16,
-                                        )
-                                      : (isDark
-                                            ? Colors.white.withValues(
-                                                alpha: 0.08,
-                                              )
-                                            : TronColors.pageBgLight),
-                                  borderRadius: BorderRadius.circular(16),
-                                  border: Border.all(
-                                    color: selected
-                                        ? TronColors.primary
-                                        : Colors.transparent,
-                                  ),
-                                ),
-                                child: Text(
-                                  opt.$2,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: selected
-                                        ? TronColors.primary
-                                        : TronTheme.subtitleColor(context),
-                                    fontWeight: selected
-                                        ? FontWeight.w600
-                                        : FontWeight.normal,
-                                  ),
-                                ),
-                              ),
                             ),
                           );
                         }).toList(),
@@ -238,7 +201,12 @@ class _FullCoursesTabState extends State<FullCoursesTab> {
                     );
                   }
                   return ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      14,
+                      16,
+                      20 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 12),
                     itemBuilder: (context, index) => _CourseListCard(

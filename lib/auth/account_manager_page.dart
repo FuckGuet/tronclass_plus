@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:tronclass/auth/account_manager_controller.dart';
 import 'package:tronclass/auth/saved_account_storage.dart';
 import 'package:tronclass/data/backup/backup_actions.dart';
+import 'package:tronclass/full/theme/tron_theme.dart';
 import 'package:tronclass/routes.dart';
 
 class AccountManagerPage extends StatelessWidget {
@@ -14,7 +15,9 @@ class AccountManagerPage extends StatelessWidget {
     return GetBuilder<AccountManagerController>(
       init: AccountManagerController(),
       builder: (controller) {
-        return Scaffold(
+        return Theme(
+          data: TronTheme.build(context),
+          child: Scaffold(
           appBar: AppBar(
             title: const Text('管理账号'),
             actions: [
@@ -74,6 +77,15 @@ class AccountManagerPage extends StatelessWidget {
                 final hasSession = controller.hasSession(account);
                 return Card(
                   clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(
+                      color: isCurrent
+                          ? TronColors.primary.withValues(alpha: 0.65)
+                          : TronTheme.borderColor(context),
+                      width: isCurrent ? 1.2 : 1,
+                    ),
+                  ),
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
                     child: Column(
@@ -163,7 +175,11 @@ class AccountManagerPage extends StatelessWidget {
                               ),
                             if (hasSession && !isCurrent)
                               const SizedBox(width: 4),
-                            FilledButton.tonalIcon(
+                            FilledButton.icon(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: TronColors.primary,
+                                foregroundColor: Colors.white,
+                              ),
                               onPressed: isProcessing
                                   ? null
                                   : () => hasSession && !isCurrent
@@ -198,6 +214,8 @@ class AccountManagerPage extends StatelessWidget {
                 : const SizedBox.shrink(),
           ),
           floatingActionButton: FloatingActionButton.extended(
+            backgroundColor: TronColors.primary,
+            foregroundColor: Colors.white,
             onPressed: () async {
               final result = await Get.toNamed(AppRoute.loginPage);
               if (result == true) {
@@ -208,6 +226,7 @@ class AccountManagerPage extends StatelessWidget {
             icon: const Icon(Icons.add),
             label: const Text('添加账号'),
           ),
+        ),
         );
       },
     );
@@ -240,16 +259,19 @@ class AccountManagerPage extends StatelessWidget {
 class _CurrentBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: scheme.primaryContainer,
+        color: TronColors.primary.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Text(
+      child: const Text(
         '当前',
-        style: TextStyle(color: scheme.onPrimaryContainer, fontSize: 12),
+        style: TextStyle(
+          color: TronColors.primary,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }

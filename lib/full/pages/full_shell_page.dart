@@ -184,6 +184,7 @@ class _TronTabItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final color = selected ? TronColors.primary : TronColors.placeholder;
     return Expanded(
       child: InkWell(
@@ -197,7 +198,7 @@ class _TronTabItem extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
               decoration: BoxDecoration(
                 color: selected
-                    ? TronColors.primary.withValues(alpha: 0.12)
+                    ? TronColors.primary.withValues(alpha: isDark ? 0.18 : 0.11)
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(14),
               ),
