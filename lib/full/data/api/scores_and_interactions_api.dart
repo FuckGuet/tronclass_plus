@@ -620,6 +620,142 @@ mixin _TronScoresAndInteractionsApi
         resp.statusCode == 204;
   }
 
+  Future<List<Map<String, dynamic>>> getOngoingInteractions(
+    int courseId,
+  ) async {
+    try {
+      final resp = await _client.get(
+        _url('/api/courses/$courseId/interactions/is-ongoing'),
+        options: Options(
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+      _checkAuth(resp);
+      if (resp.statusCode != 200) return const [];
+      return _extractList(
+        resp.data,
+        const ['interactions', 'items', 'data'],
+      );
+    } on TronClassAuthExpiredException {
+      rethrow;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<({bool ok, String message})> submitRaceAnswer(
+    int interactionId,
+    int userId,
+  ) async {
+    try {
+      final resp = await _client.post(
+        _url('/api/courses/student-interactions/$interactionId'),
+        data: {'student_id': userId},
+        options: Options(
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+      _checkAuth(resp);
+      final code = resp.statusCode ?? 0;
+      if (code >= 200 && code < 300) {
+        return (ok: true, message: '抢答成功');
+      }
+      final map = _asMap(resp.data);
+      final msg = (map['message'] ?? map['error'] ?? map['msg'] ?? '')
+          .toString()
+          .trim();
+      return (
+        ok: false,
+        message: msg.isNotEmpty ? msg : '抢答失败（HTTP $code）',
+      );
+    } on TronClassAuthExpiredException {
+      rethrow;
+    } catch (e) {
+      return (ok: false, message: '抢答失败：$e');
+    }
+  }
+
+  Future<Map<String, dynamic>?> getDanmuConfig(int courseId) async {
+    try {
+      final resp = await _client.get(
+        _url('/api/courses/danmu/$courseId/config'),
+        options: Options(
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+      _checkAuth(resp);
+      if (resp.statusCode != 200) return null;
+      final map = _asMap(resp.data);
+      return map.isEmpty ? null : map;
+    } on TronClassAuthExpiredException {
+      rethrow;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _normalizeDanmuEndpoint(String server, int interactionId) {
+    final trimmed = server.trim();
+    final base = trimmed.endsWith('/')
+        ? trimmed.substring(0, trimmed.length - 1)
+        : trimmed;
+    final full = '$base/danmus/interaction-$interactionId';
+    return full.startsWith('http://') || full.startsWith('https://')
+        ? full
+        : _url(full);
+  }
+
+  Future<List<Map<String, dynamic>>> getDanmuList({
+    required String server,
+    required String token,
+    required int interactionId,
+  }) async {
+    try {
+      final url = _normalizeDanmuEndpoint(server, interactionId);
+      final resp = await _client.get(
+        url,
+        options: Options(
+          headers: {
+            if (token.trim().isNotEmpty) 'Authorization': 'Bearer $token',
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+      if (resp.statusCode != 200) return const [];
+      return _extractList(
+        resp.data,
+        const ['danmus', 'messages', 'items', 'data'],
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<bool> sendDanmu({
+    required String server,
+    required String token,
+    required int interactionId,
+    required String content,
+  }) async {
+    try {
+      final url = _normalizeDanmuEndpoint(server, interactionId);
+      final resp = await _client.post(
+        url,
+        data: {'content': content},
+        options: Options(
+          headers: {
+            if (token.trim().isNotEmpty) 'Authorization': 'Bearer $token',
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+      final code = resp.statusCode ?? 0;
+      return code >= 200 && code < 300;
+    } catch (_) {
+      return false;
+    }
+  }
+
   double? _tryDouble(Object? v) {
     if (v == null) return null;
     if (v is double) return v;

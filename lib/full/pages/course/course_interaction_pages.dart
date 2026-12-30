@@ -991,7 +991,14 @@ class CourseInteractionDetailPage extends StatefulWidget {
 
 class _CourseInteractionDetailPageState
     extends State<CourseInteractionDetailPage> {
+  final TextEditingController _danmuCtrl = TextEditingController();
   bool _loading = false;
+  bool _submittingRace = false;
+  bool _sendingDanmu = false;
+  String _danmuServer = '';
+  String _danmuToken = '';
+  String _danmuError = '';
+  List<Map<String, dynamic>> _danmus = const [];
   Map<String, dynamic> _result = const {};
 
   @override
@@ -1000,14 +1007,123 @@ class _CourseInteractionDetailPageState
     _load();
   }
 
+  @override
+  void dispose() {
+    _danmuCtrl.dispose();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
+    final lower = widget.interaction.type.toLowerCase();
     try {
       final res = await widget.api.getInteractionResult(widget.interaction.id);
       if (mounted) setState(() => _result = res);
+      if (lower == 'danmu') {
+        await _loadDanmu();
+      }
     } catch (_) {
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadDanmu() async {
+    try {
+      final config = await widget.api.getDanmuConfig(widget.course.id);
+      final server = (config?['server'] ?? config?['url'] ?? '')
+          .toString()
+          .trim();
+      final token = (config?['token'] ?? '').toString().trim();
+      if (server.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _danmuServer = '';
+            _danmuToken = '';
+            _danmuError = '暂未获取到弹幕服务配置，可通过右上角「原版网页打开」参与';
+          });
+        }
+        return;
+      }
+      final list = await widget.api.getDanmuList(
+        server: server,
+        token: token,
+        interactionId: widget.interaction.id,
+      );
+      if (mounted) {
+        setState(() {
+          _danmuServer = server;
+          _danmuToken = token;
+          _danmuError = '';
+          _danmus = list;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _danmuError = '加载弹幕失败，请下拉重试或使用右上角原版网页打开');
+      }
+    }
+  }
+
+  Future<void> _submitRaceAnswer() async {
+    if (_submittingRace) return;
+    setState(() => _submittingRace = true);
+    try {
+      var uid = widget.userId;
+      if (uid <= 0) {
+        final profile = await widget.api.getProfile();
+        uid = profile.id;
+      }
+      if (uid <= 0) {
+        toastFailure0('未获取到当前用户信息，请重新登录后重试');
+        return;
+      }
+      final res = await widget.api.submitRaceAnswer(
+        widget.interaction.id,
+        uid,
+      );
+      if (res.ok) {
+        toastSuccess0(res.message);
+        await _load();
+      } else {
+        toastFailure0(res.message);
+      }
+    } catch (e) {
+      toastFailure0('抢答失败：$e');
+    } finally {
+      if (mounted) setState(() => _submittingRace = false);
+    }
+  }
+
+  Future<void> _sendDanmu() async {
+    final text = _danmuCtrl.text.trim();
+    if (text.isEmpty) {
+      toastFailure0('请输入弹幕内容');
+      return;
+    }
+    if (_danmuServer.isEmpty) {
+      toastFailure0('弹幕服务尚未就绪');
+      return;
+    }
+    setState(() => _sendingDanmu = true);
+    try {
+      final ok = await widget.api.sendDanmu(
+        server: _danmuServer,
+        token: _danmuToken,
+        interactionId: widget.interaction.id,
+        content: text,
+      );
+      if (ok) {
+        _danmuCtrl.clear();
+        toastSuccess0('弹幕已发送');
+        await _loadDanmu();
+      } else {
+        toastFailure0('发送弹幕失败，请稍后重试');
+      }
+    } catch (e) {
+      toastFailure0('发送弹幕失败：$e');
+    } finally {
+      if (mounted) setState(() => _sendingDanmu = false);
     }
   }
 
@@ -1029,10 +1145,10 @@ class _CourseInteractionDetailPageState
   Widget build(BuildContext context) {
     final item = widget.interaction;
     final lower = item.type.toLowerCase();
-    final needsRealtimeFallback =
-        lower == 'group_rollcall' ||
-        (lower == 'race_answer' && item.isOngoing) ||
-        (lower == 'danmu' && item.isOngoing);
+    final isRaceOngoing = lower == 'race_answer' && item.isOngoing;
+    final isDanmu = lower == 'danmu';
+    final isDanmuOngoing = isDanmu && item.isOngoing;
+    final isGroupRollcall = lower == 'group_rollcall';
     final rawRecords = _result['student_interactions'] ?? _result['students'];
     final records = rawRecords is List
         ? rawRecords.whereType<Map>().toList()
@@ -1041,164 +1157,339 @@ class _CourseInteractionDetailPageState
     return Theme(
       data: TronTheme.build(context),
       child: Scaffold(
-        appBar: AppBar(title: Text(item.typeLabel)),
-        body: RefreshIndicator(
-          color: TronColors.primary,
-          onRefresh: _load,
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              TronCard(
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        TronTag(
-                          label: item.typeLabel,
-                          color: TronColors.primary,
-                        ),
-                        TronTag(
-                          label: item.statusLabel,
-                          color: item.isOngoing
-                              ? TronColors.primary
-                              : item.isNotStart
-                              ? TronColors.warning
-                              : TronColors.info,
-                        ),
-                        if (item.hasParticipated(widget.userId))
-                          const TronTag(
-                            label: '已参与',
-                            color: TronColors.success,
-                          ),
-                        if (item.score != null)
-                          TronTag(
-                            label: '${item.score!.toStringAsFixed(1)} 分',
-                            color: TronColors.score,
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      item.displayTitle,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w600,
-                        color: TronTheme.titleColor(context),
-                      ),
-                    ),
-                    if (item.createdAt != null) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        '开始时间：${TronFormat.dateTime(item.createdAt)}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: TronTheme.infoColor(context),
-                        ),
-                      ),
-                    ],
-                    if (item.endTime != null) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        '结束时间：${TronFormat.dateTime(item.endTime)}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          color: TronTheme.infoColor(context),
-                        ),
-                      ),
-                    ],
-                    if (_loading) ...[
-                      const SizedBox(height: 12),
-                      const LinearProgressIndicator(color: TronColors.primary),
-                    ],
-                  ],
-                ),
-              ),
-              if (needsRealtimeFallback) ...[
-                const SizedBox(height: 14),
-                SizedBox(
-                  height: 44,
-                  child: FilledButton.icon(
-                    onPressed: () => TronLocalEnginePage.open(
-                      route: _engineRouteFor(item),
-                      title: item.displayTitle,
-                    ),
-                    icon: const Icon(Icons.bolt_rounded),
-                    label: Text(
-                      lower == 'race_answer'
-                          ? '进入实时抢答'
-                          : lower == 'danmu'
-                          ? '进入实时弹幕'
-                          : '打开分组签到',
-                    ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: TronColors.primary,
-                      foregroundColor: Colors.white,
-                    ),
+        appBar: AppBar(
+          title: Text(item.typeLabel),
+          actions: [
+            PopupMenuButton<String>(
+              tooltip: '更多',
+              onSelected: (value) {
+                if (value == 'webview') {
+                  TronLocalEnginePage.open(
+                    route: _engineRouteFor(item),
+                    title: item.displayTitle,
+                  );
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'webview',
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.open_in_browser, size: 20),
+                    title: Text('原版网页打开'),
                   ),
                 ),
               ],
-              const SizedBox(height: 14),
-              TronCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            Expanded(
+              child: RefreshIndicator(
+                color: TronColors.primary,
+                onRefresh: _load,
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
                   children: [
-                    TronSectionHeader(title: '参与记录（${records.length}）'),
-                    const SizedBox(height: 8),
-                    if (records.isEmpty)
-                      Text(
-                        '暂无参与明细',
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          color: TronTheme.infoColor(context),
-                        ),
-                      )
-                    else
-                      ...records.map((row) {
-                        final name =
-                            (row['name'] ??
-                                    row['student_name'] ??
-                                    (row['student_id'] != null
-                                        ? '学生 #${row['student_id']}'
-                                        : '学生'))
-                                .toString();
-                        final score = row['score'];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Row(
+                    TronCard(
+                      padding: const EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
                             children: [
-                              const Icon(
-                                Icons.person_outline_rounded,
-                                size: 18,
+                              TronTag(
+                                label: item.typeLabel,
                                 color: TronColors.primary,
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  name,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: TronTheme.titleColor(context),
-                                  ),
-                                ),
+                              TronTag(
+                                label: item.statusLabel,
+                                color: item.isOngoing
+                                    ? TronColors.primary
+                                    : item.isNotStart
+                                    ? TronColors.warning
+                                    : TronColors.info,
                               ),
-                              if (score != null)
+                              if (item.hasParticipated(widget.userId))
+                                const TronTag(
+                                  label: '已参与',
+                                  color: TronColors.success,
+                                ),
+                              if (item.score != null)
                                 TronTag(
-                                  label: '$score 分',
+                                  label: '${item.score!.toStringAsFixed(1)} 分',
                                   color: TronColors.score,
                                 ),
                             ],
                           ),
-                        );
-                      }),
+                          const SizedBox(height: 12),
+                          Text(
+                            item.displayTitle,
+                            style: TextStyle(
+                              fontSize: TronFontSize.heading,
+                              fontWeight: FontWeight.w600,
+                              color: TronTheme.titleColor(context),
+                            ),
+                          ),
+                          if (item.createdAt != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              '开始时间：${TronFormat.dateTime(item.createdAt)}',
+                              style: TextStyle(
+                                fontSize: TronFontSize.caption,
+                                color: TronTheme.infoColor(context),
+                                fontFeatures: TronFormat.tabular,
+                              ),
+                            ),
+                          ],
+                          if (item.endTime != null) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              '结束时间：${TronFormat.dateTime(item.endTime)}',
+                              style: TextStyle(
+                                fontSize: TronFontSize.caption,
+                                color: TronTheme.infoColor(context),
+                                fontFeatures: TronFormat.tabular,
+                              ),
+                            ),
+                          ],
+                          if (_loading) ...[
+                            const SizedBox(height: 12),
+                            const LinearProgressIndicator(
+                              color: TronColors.primary,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (isRaceOngoing) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 46,
+                        child: FilledButton.icon(
+                          onPressed: _submittingRace ? null : _submitRaceAnswer,
+                          icon: _submittingRace
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.bolt_rounded),
+                          label: Text(_submittingRace ? '正在抢答…' : '立即抢答'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: TronColors.primary,
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (isGroupRollcall) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        height: 44,
+                        child: FilledButton.icon(
+                          onPressed: () => TronLocalEnginePage.open(
+                            route: _engineRouteFor(item),
+                            title: item.displayTitle,
+                          ),
+                          icon: const Icon(Icons.groups_rounded),
+                          label: const Text('打开分组签到'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: TronColors.primary,
+                            foregroundColor: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (isDanmu) ...[
+                      const SizedBox(height: 14),
+                      TronCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            TronSectionHeader(
+                              title: '弹幕消息（${_danmus.length}）',
+                            ),
+                            const SizedBox(height: 8),
+                            if (_danmuError.isNotEmpty)
+                              Text(
+                                _danmuError,
+                                style: TextStyle(
+                                  fontSize: TronFontSize.caption,
+                                  color: TronTheme.infoColor(context),
+                                ),
+                              )
+                            else if (_danmus.isEmpty)
+                              Text(
+                                '暂无弹幕',
+                                style: TextStyle(
+                                  fontSize: TronFontSize.body,
+                                  color: TronTheme.infoColor(context),
+                                ),
+                              )
+                            else
+                              ..._danmus.map((row) {
+                                final content =
+                                    (row['content'] ??
+                                            row['text'] ??
+                                            row['message'] ??
+                                            '')
+                                        .toString()
+                                        .trim();
+                                final author =
+                                    (row['user_name'] ??
+                                            row['student_name'] ??
+                                            row['nickname'] ??
+                                            '同学')
+                                        .toString();
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 5,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '$author：',
+                                        style: TextStyle(
+                                          fontSize: TronFontSize.caption,
+                                          fontWeight: FontWeight.w600,
+                                          color: TronTheme.subtitleColor(
+                                            context,
+                                          ),
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Text(
+                                          content.isNotEmpty
+                                              ? content
+                                              : '（空消息）',
+                                          style: TextStyle(
+                                            fontSize: TronFontSize.body,
+                                            color: TronTheme.titleColor(
+                                              context,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    TronCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TronSectionHeader(title: '参与记录（${records.length}）'),
+                          const SizedBox(height: 8),
+                          if (records.isEmpty)
+                            Text(
+                              '暂无参与明细',
+                              style: TextStyle(
+                                fontSize: TronFontSize.body,
+                                color: TronTheme.infoColor(context),
+                              ),
+                            )
+                          else
+                            ...records.map((row) {
+                              final name =
+                                  (row['name'] ??
+                                          row['student_name'] ??
+                                          (row['student_id'] != null
+                                              ? '学生 #${row['student_id']}'
+                                              : '学生'))
+                                      .toString();
+                              final score = row['score'];
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.person_outline_rounded,
+                                      size: 18,
+                                      color: TronColors.primary,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        name,
+                                        style: TextStyle(
+                                          fontSize: TronFontSize.body,
+                                          color: TronTheme.titleColor(context),
+                                        ),
+                                      ),
+                                    ),
+                                    if (score != null)
+                                      TronTag(
+                                        label: '$score 分',
+                                        color: TronColors.score,
+                                      ),
+                                  ],
+                                ),
+                              );
+                            }),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+            if (isDanmuOngoing && _danmuServer.isNotEmpty)
+              SafeArea(
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                  decoration: BoxDecoration(
+                    color: TronTheme.cardColor(context),
+                    border: Border(
+                      top: BorderSide(color: TronTheme.borderColor(context)),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _danmuCtrl,
+                          minLines: 1,
+                          maxLines: 2,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _sendDanmu(),
+                          decoration: const InputDecoration(
+                            hintText: '发一条弹幕参与互动…',
+                            isDense: true,
+                            border: OutlineInputBorder(),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton(
+                        onPressed: _sendingDanmu ? null : _sendDanmu,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: TronColors.primary,
+                          foregroundColor: Colors.white,
+                        ),
+                        child: Text(_sendingDanmu ? '发送中' : '发送'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

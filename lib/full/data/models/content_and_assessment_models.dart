@@ -502,3 +502,121 @@ class TronLiveActivity {
       );
 }
 
+class TronHomeworkInterScore {
+  const TronHomeworkInterScore({
+    required this.id,
+    this.submissionId,
+    this.targetName = '匿名同学',
+    this.isAnonymous = false,
+    this.content = '',
+    this.uploads = const [],
+    this.score,
+    this.comment = '',
+    this.status = '',
+    this.deadline,
+  });
+
+  final int id;
+  final int? submissionId;
+  final String targetName;
+  final bool isAnonymous;
+  final String content;
+  final List<TronUploadItem> uploads;
+  final double? score;
+  final String comment;
+  final String status;
+  final DateTime? deadline;
+
+  bool get isScored {
+    final s = status.toLowerCase();
+    return score != null || s == 'scored' || s == 'submitted';
+  }
+
+  TronHomeworkInterScore copyWith({
+    double? score,
+    String? comment,
+    String? status,
+  }) => TronHomeworkInterScore(
+    id: id,
+    submissionId: submissionId,
+    targetName: targetName,
+    isAnonymous: isAnonymous,
+    content: content,
+    uploads: uploads,
+    score: score ?? this.score,
+    comment: comment ?? this.comment,
+    status: status ?? this.status,
+    deadline: deadline,
+  );
+
+  factory TronHomeworkInterScore.fromJson(Map<String, dynamic> json) {
+    final submission = json['submission'] is Map
+        ? Map<String, dynamic>.from(json['submission'] as Map)
+        : const <String, dynamic>{};
+
+    final anonymous = json['is_anonymous'] == true || json['anonymous'] == true;
+    final rawName = _asString(
+      json['student_name'],
+      fallback: _asString(
+        json['user_name'],
+        fallback: _asString(
+          json['group_name'],
+          fallback: _asString(
+            submission['student_name'],
+            fallback: _asString(submission['user_name']),
+          ),
+        ),
+      ),
+    );
+    final displayName = (anonymous || rawName.isEmpty) ? '匿名同学' : rawName;
+
+    final rawContent = _asString(
+      submission['comment'],
+      fallback: _asString(
+        submission['content'],
+        fallback: _asString(
+          json['submission_content'],
+          fallback: _asString(json['content']),
+        ),
+      ),
+    );
+
+    final rawComment = _asString(
+      json['reviewer_comment'],
+      fallback: _asString(
+        json['inter_score_comment'],
+        fallback: _asString(json['comment']),
+      ),
+    );
+
+    final rawUploads = submission['uploads'] is List
+        ? submission['uploads']
+        : json['uploads'];
+    final parsedUploads = rawUploads is List
+        ? rawUploads
+              .whereType<Map>()
+              .map((e) => TronUploadItem.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+        : const <TronUploadItem>[];
+
+    return TronHomeworkInterScore(
+      id: _asInt(json['id'] ?? json['inter_score_id']),
+      submissionId: _tryInt(
+        json['submission_id'] ??
+            json['homework_submission_id'] ??
+            submission['id'],
+      ),
+      targetName: displayName,
+      isAnonymous: anonymous,
+      content: rawContent,
+      uploads: parsedUploads,
+      score: _tryDouble(json['score'] ?? json['final_score']),
+      comment: rawComment,
+      status: _asString(json['status']),
+      deadline: _parseDate(
+        json['inter_score_end_time'] ?? json['end_time'] ?? json['deadline'],
+      ),
+    );
+  }
+}
+

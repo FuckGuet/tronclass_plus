@@ -81,6 +81,7 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
   int _bulletinCount = 0;
   int _pendingHomeworkCount = 0;
   int _examCount = 0;
+  int _ongoingInteractionCount = 0;
 
   @override
   void initState() {
@@ -122,6 +123,9 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
             .getHomeworkList(widget.course.id)
             .catchError((_) => <TronActivity>[]),
         _api.getExamList(widget.course.id).catchError((_) => <TronExam>[]),
+        _api
+            .getOngoingInteractions(widget.course.id)
+            .catchError((_) => <Map<String, dynamic>>[]),
       ]);
       if (!mounted) return;
       final detail = results[0] as TronCourse?;
@@ -129,12 +133,14 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
       final bulletins = results[2] as List<TronBulletin>;
       final homeworks = results[3] as List<TronActivity>;
       final exams = results[4] as List<TronExam>;
+      final ongoingInteractions = results[5] as List<Map<String, dynamic>>;
       setState(() {
         if (detail != null) _detail = detail;
         _navSetting = nav;
         _bulletinCount = bulletins.length;
         _pendingHomeworkCount = homeworks.where((h) => !h.submitted).length;
         _examCount = exams.length;
+        _ongoingInteractionCount = ongoingInteractions.length;
       });
     } catch (_) {}
   }
@@ -168,6 +174,9 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
 
     if (grouped.values.every((list) => list.isEmpty)) {
       return _defaultLayout;
+    }
+    if (!grouped['material']!.contains('classroom')) {
+      grouped['material']!.add('classroom');
     }
     return grouped;
   }
@@ -244,13 +253,14 @@ class _CourseDetailPageState extends State<CourseDetailPage> {
           label: '互动',
           icon: Icons.co_present_rounded,
           color: const Color(0xFF20BEC8),
+          showDot: _ongoingInteractionCount > 0,
           onTap: () => Get.to(
             () => CourseClassroomsPage(
               api: _api,
               course: c,
               userId: _userId,
             ),
-          ),
+          )?.then((_) => _loadSummary()),
         );
       case 'rollcall':
         return _NavGridItem(
