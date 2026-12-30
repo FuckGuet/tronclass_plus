@@ -360,6 +360,20 @@ class TronNotificationItem {
   final bool isRead;
   final Map<String, dynamic> rawPayload;
 
+  TronNotificationItem copyWith({bool? isRead}) => TronNotificationItem(
+    id: id,
+    type: type,
+    title: title,
+    content: content,
+    courseName: courseName,
+    courseId: courseId,
+    activityId: activityId,
+    bulletinId: bulletinId,
+    createdAt: createdAt,
+    isRead: isRead ?? this.isRead,
+    rawPayload: rawPayload,
+  );
+
   String get categoryLabel {
     final t = type.toLowerCase();
     if (t.contains('bulletin')) return '公告';

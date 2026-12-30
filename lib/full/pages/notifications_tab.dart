@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:tronclass/common/toast.dart';
@@ -159,6 +161,7 @@ class FullNotificationsTab extends StatelessWidget {
   }
 
   Future<void> _handleNotificationTap(TronNotificationItem item) async {
+    unawaited(controller.markNotificationRead(item));
     if (FullModeConfig.isRollcallNotification(
       type: item.type,
       category: item.categoryLabel,
