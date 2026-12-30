@@ -80,22 +80,12 @@ class FullNotificationsTab extends StatelessWidget {
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: categories.map((cat) {
-                      final selected = current == cat;
                       return Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: ChoiceChip(
-                          label: Text(cat == 'all' ? '全部' : cat),
-                          selected: selected,
-                          selectedColor: TronColors.primary.withValues(
-                            alpha: 0.16,
-                          ),
-                          labelStyle: TextStyle(
-                            fontSize: 12,
-                            color: selected
-                                ? TronColors.primary
-                                : TronTheme.subtitleColor(context),
-                          ),
-                          onSelected: (_) =>
+                        child: TronFilterChip(
+                          label: cat == 'all' ? '全部' : cat,
+                          selected: current == cat,
+                          onTap: () =>
                               controller.notificationCategory.value = cat,
                         ),
                       );
@@ -146,7 +136,12 @@ class FullNotificationsTab extends StatelessWidget {
                     );
                   }
                   return ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      14,
+                      16,
+                      20 + MediaQuery.paddingOf(context).bottom,
+                    ),
                     itemCount: list.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
                     itemBuilder: (context, index) => _NotificationCard(

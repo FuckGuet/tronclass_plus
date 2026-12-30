@@ -209,27 +209,10 @@ class _DownloadsPageState extends State<DownloadsPage> {
                         for (final opt in _categories)
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              label: Text(opt.$2),
+                            child: TronFilterChip(
+                              label: opt.$2,
                               selected: _category == opt.$1,
-                              selectedColor: TronColors.primary.withValues(
-                                alpha: 0.16,
-                              ),
-                              labelStyle: TextStyle(
-                                fontSize: 12.5,
-                                color: _category == opt.$1
-                                    ? TronColors.primary
-                                    : TronTheme.subtitleColor(context),
-                                fontWeight: _category == opt.$1
-                                    ? FontWeight.w600
-                                    : FontWeight.normal,
-                              ),
-                              side: BorderSide(
-                                color: _category == opt.$1
-                                    ? TronColors.primary
-                                    : TronTheme.borderColor(context),
-                              ),
-                              onSelected: (_) =>
+                              onTap: () =>
                                   setState(() => _category = opt.$1),
                             ),
                           ),
@@ -261,9 +244,8 @@ class _DownloadsPageState extends State<DownloadsPage> {
                           16,
                           14,
                           16,
-                          _multiSelect
-                              ? 96 + MediaQuery.paddingOf(context).bottom
-                              : 24,
+                          (_multiSelect ? 96 : 20) +
+                              MediaQuery.paddingOf(context).bottom,
                         ),
                         itemCount: filtered.length,
                         separatorBuilder: (_, __) => const SizedBox(height: 10),

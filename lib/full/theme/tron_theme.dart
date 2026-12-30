@@ -280,6 +280,59 @@ class TronSectionHeader extends StatelessWidget {
   }
 }
 
+class TronFilterChip extends StatelessWidget {
+  const TronFilterChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected
+                ? TronColors.primary.withValues(alpha: isDark ? 0.22 : 0.13)
+                : (isDark
+                      ? Colors.white.withValues(alpha: 0.06)
+                      : TronColors.pageBgLight),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: selected
+                  ? TronColors.primary
+                  : TronTheme.borderColor(context),
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12.5,
+              color: selected
+                  ? TronColors.primary
+                  : TronTheme.subtitleColor(context),
+              fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class TronEmptyView extends StatelessWidget {
   const TronEmptyView({
     super.key,
@@ -296,19 +349,35 @@ class TronEmptyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 36),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 48, color: TronColors.placeholder),
-            const SizedBox(height: 12),
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: TronColors.primary.withValues(
+                  alpha: isDark ? 0.14 : 0.09,
+                ),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                icon,
+                size: 30,
+                color: TronColors.primary.withValues(alpha: 0.8),
+              ),
+            ),
+            const SizedBox(height: 14),
             Text(
               message,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 14,
+                height: 1.5,
                 color: TronTheme.infoColor(context),
               ),
             ),
@@ -319,6 +388,7 @@ class TronEmptyView extends StatelessWidget {
                 style: FilledButton.styleFrom(
                   backgroundColor: TronColors.primary.withValues(alpha: 0.12),
                   foregroundColor: TronColors.primary,
+                  shape: const StadiumBorder(),
                 ),
                 child: Text(actionLabel!),
               ),
