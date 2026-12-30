@@ -146,6 +146,7 @@ jobs:
       - name: Generate latest.json manifest
         run: |
           python3 - <<'PY'
+          import hashlib
           import json
           import os
           import re
@@ -202,9 +203,14 @@ jobs:
           release_dir = Path("build/app/outputs/my-release")
           assets = []
           for apk in sorted(release_dir.glob("*.apk")):
+              h = hashlib.sha256()
+              with apk.open("rb") as af:
+                  for chunk in iter(lambda: af.read(65536), b""):
+                      h.update(chunk)
               assets.append({
                   "name": apk.name,
                   "size": apk.stat().st_size,
+                  "sha256": h.hexdigest().lower(),
                   "downloadUrl": f"https://github.com/FuckGuet/tronclass_plus/releases/download/{version}/{apk.name}",
               })
 
@@ -213,6 +219,12 @@ jobs:
               "versionCode": version_code,
               "htmlUrl": f"https://github.com/FuckGuet/tronclass_plus/releases/tag/{version}",
               "notes": notes,
+              "mirrorPrefixes": [
+                  "https://gh-proxy.org/",
+                  "https://edgeone.gh-proxy.com/",
+                  "https://wget.la/",
+                  "https://gh-proxy.com/",
+              ],
               "assets": assets,
           }
           out_path = release_dir / "latest.json"
