@@ -41,7 +41,6 @@ class LoginPage extends StatelessWidget {
     }
 
     final scheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return GetBuilder<LoginController>(
       init: LoginController(
@@ -66,33 +65,15 @@ class LoginPage extends StatelessWidget {
                         const SizedBox(height: 8),
                         Center(
                           child: Container(
-                            width: 64,
-                            height: 64,
+                            width: 56,
+                            height: 56,
                             decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  scheme.primary,
-                                  scheme.primary.withValues(alpha: 0.72),
-                                ],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: isDark
-                                  ? null
-                                  : [
-                                      BoxShadow(
-                                        color: scheme.primary.withValues(
-                                          alpha: 0.24,
-                                        ),
-                                        blurRadius: 16,
-                                        offset: const Offset(0, 6),
-                                      ),
-                                    ],
+                              color: TronColors.primary,
+                              borderRadius: BorderRadius.circular(16),
                             ),
                             child: const Icon(
                               Icons.qr_code_scanner_rounded,
-                              size: 32,
+                              size: 28,
                               color: Colors.white,
                             ),
                           ),
@@ -100,45 +81,26 @@ class LoginPage extends StatelessWidget {
                         const SizedBox(height: 16),
                         Text(
                           '登录 TronClass Plus',
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w700),
+                          style: TextStyle(
+                            fontSize: TronFontSize.title,
+                            fontWeight: FontWeight.w700,
+                            color: TronTheme.titleColor(context),
+                          ),
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: 6),
                         Text(
                           '填写统一身份认证账号密码，选择对应学校登录',
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: scheme.onSurfaceVariant),
+                          style: TextStyle(
+                            fontSize: TronFontSize.caption,
+                            color: scheme.onSurfaceVariant,
+                          ),
                           textAlign: TextAlign.center,
                         ),
-                        const SizedBox(height: 24),
-                        Container(
-                          padding: const EdgeInsets.all(18),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? scheme.surfaceContainerLow
-                                : scheme.surface,
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: scheme.outlineVariant.withValues(
-                                alpha: isDark ? 0.45 : 0.75,
-                              ),
-                            ),
-                            boxShadow: isDark
-                                ? null
-                                : [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.04,
-                                      ),
-                                      blurRadius: 16,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
+                        const SizedBox(height: 28),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
                               TextFormField(
                                 controller: controller.usernameController,
                                 autofocus: false,
@@ -239,7 +201,7 @@ class LoginPage extends StatelessWidget {
                                       : Text(
                                           '${AppOrg.guet.orgName}登录',
                                           style: const TextStyle(
-                                            fontSize: 15,
+                                            fontSize: TronFontSize.body,
                                             fontWeight: FontWeight.w600,
                                           ),
                                         ),
@@ -288,14 +250,13 @@ class LoginPage extends StatelessWidget {
                               const SizedBox(height: 10),
                               Text(
                                 '短信验证异常或超时可使用「桂电网页验证」；其他学校将跳转对应认证页',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                      height: 1.4,
-                                    ),
+                                style: TextStyle(
+                                  fontSize: TronFontSize.caption,
+                                  color: scheme.onSurfaceVariant,
+                                  height: 1.4,
+                                ),
                               ),
-                            ],
-                          ),
+                          ],
                         ),
                         const SizedBox(height: 16),
                         Center(

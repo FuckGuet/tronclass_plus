@@ -311,7 +311,7 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 14,
+                                          fontSize: TronFontSize.body,
                                           fontWeight: FontWeight.w600,
                                           color: TronTheme.titleColor(context),
                                         ),
@@ -322,8 +322,9 @@ class _DownloadsPageState extends State<DownloadsPage> {
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 11.5,
+                                          fontSize: TronFontSize.caption,
                                           color: TronTheme.infoColor(context),
+                                          fontFeatures: TronFormat.tabular,
                                         ),
                                       ),
                                     ],

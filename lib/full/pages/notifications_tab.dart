@@ -246,8 +246,9 @@ class _NotificationCard extends StatelessWidget {
               Text(
                 TronFormat.dateTime(item.createdAt),
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: TronFontSize.caption,
                   color: TronTheme.infoColor(context),
+                  fontFeatures: TronFormat.tabular,
                 ),
               ),
             ],
@@ -280,7 +281,7 @@ class _NotificationCard extends StatelessWidget {
             Text(
               item.courseName,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: TronFontSize.caption,
                 color: TronTheme.infoColor(context),
               ),
             ),

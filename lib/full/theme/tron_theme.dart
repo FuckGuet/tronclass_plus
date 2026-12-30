@@ -62,6 +62,16 @@ class TronColors {
   }
 }
 
+/// 全局 4 档字号 Token（严格收敛全仓字号层级）。
+class TronFontSize {
+  TronFontSize._();
+
+  static const double title = 20;
+  static const double heading = 16;
+  static const double body = 14;
+  static const double caption = 12;
+}
+
 class TronTheme {
   TronTheme._();
 
@@ -154,22 +164,12 @@ class TronCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final box = Container(
+    return Container(
       margin: margin,
       decoration: BoxDecoration(
         color: TronTheme.cardColor(context),
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: TronTheme.borderColor(context)),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.03),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
       ),
       child: Material(
         color: Colors.transparent,
@@ -183,7 +183,6 @@ class TronCard extends StatelessWidget {
               ),
       ),
     );
-    return box;
   }
 }
 
@@ -450,7 +449,7 @@ class TronErrorView extends StatelessWidget {
   }
 }
 
-/// 仿原版畅课 `home-action__squareAction` 渐变主操作按钮（扫码 / 签到）。
+/// 首页主/次操作按钮（克制纯色：单主按钮策略，无多余渐变发光与装饰圆）。
 class TronGradientActionTile extends StatelessWidget {
   const TronGradientActionTile({
     super.key,
@@ -459,6 +458,7 @@ class TronGradientActionTile extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.badgeText,
+    this.isPrimary = true,
   });
 
   final LinearGradient gradient;
@@ -466,24 +466,36 @@ class TronGradientActionTile extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   final String? badgeText;
+  final bool isPrimary;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isPrimary
+        ? TronColors.primary
+        : (isDark
+              ? Colors.white.withValues(alpha: 0.07)
+              : TronColors.pageBgLight);
+    final fgColor = isPrimary ? Colors.white : TronTheme.titleColor(context);
+
     return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(10),
       child: Stack(
         clipBehavior: Clip.hardEdge,
         children: [
           Material(
-            color: Colors.transparent,
+            color: bgColor,
+            borderRadius: BorderRadius.circular(10),
             child: InkWell(
               onTap: onTap,
-              borderRadius: BorderRadius.circular(8),
-              child: Ink(
-                height: 68,
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                height: 58,
                 decoration: BoxDecoration(
-                  gradient: gradient,
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(10),
+                  border: isPrimary
+                      ? null
+                      : Border.all(color: TronTheme.borderColor(context)),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -492,9 +504,9 @@ class TronGradientActionTile extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       label,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
+                      style: TextStyle(
+                        color: fgColor,
+                        fontSize: TronFontSize.heading,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -503,63 +515,26 @@ class TronGradientActionTile extends StatelessWidget {
               ),
             ),
           ),
-          Positioned(
-            top: -15,
-            left: -15,
-            child: IgnorePointer(
-              child: Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.white.withValues(alpha: 0.22),
-                      Colors.white.withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            right: -15,
-            bottom: -15,
-            child: IgnorePointer(
-              child: Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.white.withValues(alpha: 0.45),
-                      Colors.white.withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
           if (badgeText != null && badgeText!.isNotEmpty)
             Positioned(
-              top: 6,
+              top: 5,
               right: 6,
               child: IgnorePointer(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.28),
+                    color: isPrimary
+                        ? Colors.black.withValues(alpha: 0.24)
+                        : TronColors.primary.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     badgeText!,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: isPrimary ? Colors.white : TronColors.primary,
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
                     ),
@@ -573,7 +548,7 @@ class TronGradientActionTile extends StatelessWidget {
   }
 }
 
-/// 仿原版畅课 `home-action__circleAction` 圆形渐变快捷入口。
+/// 首页快捷入口（克制单色柔和圆底，去掉高饱和多色渐变与装饰圆）。
 class TronCircleActionItem extends StatelessWidget {
   const TronCircleActionItem({
     super.key,
@@ -581,15 +556,19 @@ class TronCircleActionItem extends StatelessWidget {
     required this.label,
     required this.gradient,
     required this.onTap,
+    this.accentColor,
   });
 
   final IconData icon;
   final String label;
   final LinearGradient gradient;
   final VoidCallback onTap;
+  final Color? accentColor;
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tint = accentColor ?? TronColors.primary;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
@@ -598,61 +577,15 @@ class TronCircleActionItem extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ClipOval(
-              child: SizedBox(
-                width: 48,
-                height: 48,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Container(
-                      decoration: BoxDecoration(
-                        gradient: gradient,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    Positioned(
-                      right: 18,
-                      bottom: 24,
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Colors.white.withValues(alpha: 0.24),
-                              Colors.white.withValues(alpha: 0.0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Positioned(
-                      left: 20,
-                      top: 26,
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Colors.white.withValues(alpha: 0.36),
-                              Colors.white.withValues(alpha: 0.0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Icon(icon, color: Colors.white, size: 22),
-                  ],
-                ),
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: tint.withValues(alpha: isDark ? 0.14 : 0.09),
+                shape: BoxShape.circle,
               ),
+              alignment: Alignment.center,
+              child: Icon(icon, color: tint, size: 22),
             ),
             const SizedBox(height: 8),
             Text(
@@ -660,7 +593,7 @@ class TronCircleActionItem extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: TronFontSize.caption,
                 color: TronTheme.subtitleColor(context),
               ),
             ),

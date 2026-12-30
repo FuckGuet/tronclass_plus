@@ -7,6 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 class TronFormat {
   TronFormat._();
 
+  static const List<FontFeature> tabular = [FontFeature.tabularFigures()];
+
   static String date(DateTime? dt) {
     if (dt == null) return '';
     return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
