@@ -218,24 +218,29 @@ class BulletinDetailPage extends StatelessWidget {
                         trailing: IconButton(
                           icon: const Icon(Icons.download_outlined),
                           onPressed: () async {
-                            try {
-                              final url = u.downloadUrl.isNotEmpty
-                                  ? u.downloadUrl
-                                  : await api!.getUploadDownloadUrl(u.id);
-                              if (url == null) return;
-                              final bytes = await api!.downloadBytes(url);
-                              final record =
-                                  await DownloadedFilesStorage.saveBytes(
-                                fileName: u.name,
-                                bytes: bytes,
-                                sourceLabel: '公告附件',
-                              );
-                              if (context.mounted) {
+                            final record =
                                 await DownloadedFilesStorage
-                                    .showDownloadCompleteSheet(context, record);
-                              }
-                            } catch (e) {
-                              toastFailure0('下载失败：$e');
+                                    .downloadWithFeedback(
+                              context,
+                              task: () async {
+                                final url = u.downloadUrl.isNotEmpty
+                                    ? u.downloadUrl
+                                    : await api!.getUploadDownloadUrl(u.id);
+                                if (url == null) {
+                                  toastFailure0('暂时无法获取下载地址');
+                                  return null;
+                                }
+                                final bytes = await api!.downloadBytes(url);
+                                return DownloadedFilesStorage.saveBytes(
+                                  fileName: u.name,
+                                  bytes: bytes,
+                                  sourceLabel: '公告附件',
+                                );
+                              },
+                            );
+                            if (record != null && context.mounted) {
+                              await DownloadedFilesStorage
+                                  .showDownloadCompleteSheet(context, record);
                             }
                           },
                         ),

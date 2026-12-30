@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
+import 'package:tronclass/auth/account_manager_controller.dart';
+import 'package:tronclass/auth/saved_account_storage.dart';
+import 'package:tronclass/data/changke_client.dart';
+import 'package:tronclass/data/get_storage.dart';
 import 'package:tronclass/data/model/tron_class/rollcalls_response/rollcalls_response.dart'
     show Rollcalls;
+import 'package:tronclass/data/org_store.dart';
 import 'package:tronclass/routes.dart';
 import 'package:tronclass/tronclass/number_rollcalls/number_rollcalls_page.dart';
 import 'package:tronclass/tronclass/radar_rollcalls/radar_rollcalls_page.dart';
@@ -33,6 +38,11 @@ class RollcallListPage extends StatelessWidget {
                     : null,
               ),
             ),
+          ),
+          IconButton(
+            tooltip: '快速切换账号',
+            icon: const Icon(Icons.switch_account_outlined),
+            onPressed: () => _showQuickSwitchAccountSheet(context, controller),
           ),
           IconButton(
             tooltip: '签到记录',
@@ -88,6 +98,152 @@ class RollcallListPage extends StatelessWidget {
               ],
             )),
       ),
+    );
+  }
+
+  Future<void> _showQuickSwitchAccountSheet(
+    BuildContext context,
+    RollcallController controller,
+  ) async {
+    final accounts = SavedAccountStorage.loadAccounts();
+    final currentUsername =
+        getStorage.read<String>(GetStorageKeys.lastLoginUsername) ?? '';
+    final currentOrgKey = AppOrg.current.orgKey;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) {
+        final scheme = Theme.of(ctx).colorScheme;
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.6,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                  child: Text(
+                    '快速切换账号',
+                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const Divider(height: 1),
+                if (accounts.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 28,
+                    ),
+                    child: Text(
+                      '暂无已保存账号',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: accounts.length,
+                      separatorBuilder: (_, __) => Divider(
+                        height: 1,
+                        indent: 68,
+                        color: scheme.outlineVariant.withValues(alpha: 0.5),
+                      ),
+                      itemBuilder: (_, index) {
+                        final account = accounts[index];
+                        final isCurrent = account.username == currentUsername &&
+                            account.org.orgKey == currentOrgKey;
+                        final hasSession = ChangkeClient.hasStoredSession(
+                          username: account.username,
+                          org: account.org,
+                        );
+                        final statusText = isCurrent
+                            ? '当前'
+                            : hasSession
+                            ? '登录态有效'
+                            : '需重新登录';
+                        final statusColor = isCurrent
+                            ? scheme.primary
+                            : hasSession
+                            ? Colors.green
+                            : scheme.outline;
+                        return ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: isCurrent
+                                ? scheme.primaryContainer
+                                : scheme.surfaceContainerHighest,
+                            child: Icon(
+                              isCurrent
+                                  ? Icons.check_rounded
+                                  : Icons.person_outline_rounded,
+                              color: isCurrent
+                                  ? scheme.onPrimaryContainer
+                                  : scheme.onSurfaceVariant,
+                              size: 20,
+                            ),
+                          ),
+                          title: Text(
+                            account.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            '${account.org.orgName} · $statusText',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: statusColor, fontSize: 12),
+                          ),
+                          onTap: () async {
+                            Navigator.pop(ctx);
+                            if (isCurrent) return;
+                            if (!hasSession) {
+                              await Get.toNamed(AppRoute.accountManagerPage);
+                              await controller.fetchRollcalls(
+                                isPullRefresh: true,
+                              );
+                              return;
+                            }
+                            final ok = await AccountManagerController
+                                .switchAccountSession(account);
+                            if (ok) {
+                              await controller.fetchRollcalls(
+                                isPullRefresh: true,
+                              );
+                            }
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: TextButton.icon(
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await Get.toNamed(AppRoute.accountManagerPage);
+                      await controller.fetchRollcalls(isPullRefresh: true);
+                    },
+                    icon: const Icon(Icons.manage_accounts_outlined, size: 18),
+                    label: const Text('管理全部账号'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

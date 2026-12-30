@@ -11,6 +11,7 @@ import 'package:tronclass/data/get_storage.dart';
 import 'package:tronclass/data/org_store.dart';
 import 'package:tronclass/data/service/tronclass.dart';
 import 'package:tronclass/full/engine/tron_local_asset_server.dart';
+import 'package:tronclass/full/pages/full_shell_controller.dart';
 import 'package:tronclass/routes.dart';
 
 class AccountManagerController extends GetxController {
@@ -47,11 +48,8 @@ class AccountManagerController extends GetxController {
     org: account.org,
   );
 
-  /// 直接切过去：登录态本来就存着，能用就不用重登。
-  /// 会话过期了就照实说，让用户自己决定要不要重新登录。
-  Future<void> switchToAccount(SavedAccount account) async {
-    if (isProcessing.value) return;
-    isProcessing.value = true;
+  /// 可复用的会话切换逻辑：探活成功后激活目标账号并同步全局状态。
+  static Future<bool> switchAccountSession(SavedAccount account) async {
     try {
       final client = ChangkeClient.getInstance(
         username: account.username,
@@ -60,7 +58,7 @@ class AccountManagerController extends GetxController {
       );
       if (!client.isLoggedIn) {
         toastFailure0('这个账号还没有登录过，先登录一次');
-        return;
+        return false;
       }
 
       final profile = await TronClassService.probeSession(
@@ -69,25 +67,43 @@ class AccountManagerController extends GetxController {
       );
       if (profile == null) {
         toastFailure0('登录已过期，需要重新登录');
-        return;
+        return false;
       }
 
       await AppOrg.setCurrent(account.org);
       ChangkeClient.activate(username: account.username, org: account.org);
       TronLocalAssetServer.instance.invalidateAccountSession();
-      final name = profile['name'];
       await getStorage.write(GetStorageKeys.lastLoginUsername, account.username);
       await getStorage.write(GetStorageKeys.isCleanWebSession, true);
-      refreshCurrentUser();
       if (Get.isRegistered<AuthController>()) {
         Get.find<AuthController>().refreshState();
       }
+      if (Get.isRegistered<FullShellController>()) {
+        Get.find<FullShellController>().ensureSyncedWithCurrentAccount(
+          forceReload: true,
+        );
+      }
+      final name = profile['name'];
       toastSuccess0(
         '已切换到 ${name is String && name.isNotEmpty ? name : account.username}',
       );
-      Get.back(result: true);
+      return true;
     } catch (e) {
       toastFailure0('切换失败：$e');
+      return false;
+    }
+  }
+
+  /// 直接切过去：登录态本来就存着，能用就不用重登。
+  /// 会话过期了就照实说，让用户自己决定要不要重新登录。
+  Future<void> switchToAccount(SavedAccount account) async {
+    if (isProcessing.value) return;
+    isProcessing.value = true;
+    try {
+      final ok = await switchAccountSession(account);
+      if (!ok) return;
+      refreshCurrentUser();
+      Get.back(result: true);
     } finally {
       isProcessing.value = false;
     }

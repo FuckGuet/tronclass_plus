@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -128,6 +129,8 @@ class DownloadedFilesStorage {
   @visibleForTesting
   static Directory? downloadsDirOverride;
 
+  static const _openChannel = MethodChannel('tronclass/app_update');
+  static bool _downloading = false;
   static int _seq = 0;
 
   static Future<Directory> _resolveDir() async {
@@ -388,6 +391,96 @@ class DownloadedFilesStorage {
     await _writeRecords(const []);
   }
 
+  static Future<void> openRecord(DownloadedFileRecord record) async {
+    if (!File(record.localPath).existsSync()) {
+      toastFailure0('本地文件已不存在');
+      return;
+    }
+    if (!Platform.isAndroid) {
+      toastSuccess0('当前平台暂不支持直接打开，已切换为分享');
+      await shareRecord(record);
+      return;
+    }
+    try {
+      await _openChannel.invokeMethod<bool>('openLocalFile', {
+        'path': record.localPath,
+        'mimeType': record.mimeType,
+      });
+    } on PlatformException catch (e) {
+      toastFailure0(e.message ?? '无法打开文件，可尝试转发给好友或 WPS');
+    } catch (e) {
+      toastFailure0('打开文件失败：$e');
+    }
+  }
+
+  static Future<DownloadedFileRecord?> downloadWithFeedback(
+    BuildContext context, {
+    required Future<DownloadedFileRecord?> Function() task,
+  }) async {
+    if (_downloading) {
+      toastFailure0('正在下载中，请稍候');
+      return null;
+    }
+    _downloading = true;
+    BuildContext? dialogContext;
+    var finished = false;
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) {
+        dialogContext = ctx;
+        if (finished) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (ctx.mounted) {
+              Navigator.of(ctx).pop();
+            }
+          });
+        }
+        return PopScope(
+          canPop: false,
+          child: AlertDialog(
+            content: Row(
+              children: [
+                const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: TronColors.primary,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    '正在下载课件…',
+                    style: TextStyle(
+                      fontSize: 14.5,
+                      color: TronTheme.titleColor(ctx),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    try {
+      return await task();
+    } catch (e) {
+      toastFailure0('下载失败：$e');
+      return null;
+    } finally {
+      finished = true;
+      _downloading = false;
+      final ctx = dialogContext;
+      if (ctx != null && ctx.mounted) {
+        Navigator.of(ctx).pop();
+      }
+    }
+  }
+
   static Future<void> shareRecord(DownloadedFileRecord record) =>
       shareRecords([record]);
 
@@ -504,6 +597,20 @@ class DownloadedFilesStorage {
               FilledButton.icon(
                 onPressed: () async {
                   Navigator.pop(ctx);
+                  await openRecord(record);
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: TronColors.primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                label: const Text('直接打开预览'),
+              ),
+              const SizedBox(height: 10),
+              FilledButton.tonalIcon(
+                onPressed: () async {
+                  Navigator.pop(ctx);
                   try {
                     await shareRecord(record);
                   } catch (e) {
@@ -511,9 +618,7 @@ class DownloadedFilesStorage {
                   }
                 },
                 style: FilledButton.styleFrom(
-                  backgroundColor: TronColors.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
                 ),
                 icon: const Icon(Icons.share_rounded, size: 18),
                 label: const Text('转发给好友（QQ / 微信等）'),
